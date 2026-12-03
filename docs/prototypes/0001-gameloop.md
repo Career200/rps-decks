@@ -8,7 +8,7 @@ date: 2026-11-26
 
 ## Question
 
-Is a simultaneous-reveal RPS fight, played with a small deck, fun to play by hand? And which parts of [plan-v1](../plan-v1.md) does that depend on?
+Is a simultaneous-reveal RPS fight, played with a small deck, fun to play by hand? And which parts of [plan-v1](https://github.com/Career200/rps-decks/blob/e7572a5/docs/plan-v1.md) does that depend on?
 
 ## Prototype
 
@@ -133,7 +133,7 @@ The prototype calls a Match a "fight", the Spent pile the "discard", and the Opp
 
 ## Feeds into
 
-- [plan-v1](../plan-v1.md): Match rules, Hand refill, Reward replacing Cards, Run modes, the Rule cards to bring forward.
+- [plan-v1](https://github.com/Career200/rps-decks/blob/e7572a5/docs/plan-v1.md): Match rules, Hand refill, Reward replacing Cards, Run modes, the Rule cards to bring forward.
 - [GLOSSARY](../../GLOSSARY.md): Run, Match, Reward and Draft need redefining. Draft becomes a later Run mode.
 - [ADR 0001](../adr/0001-pure-engine-with-views.md): unchanged. `publicView` gains decklists and the Spent pile grouped by Throw.
 - A possible new ADR: keeping the Match engine separate from Run modes.
