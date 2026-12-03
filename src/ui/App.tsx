@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { GAUNTLET } from "../content/gauntlet";
 import { privateView, type Card, type GameEvent } from "../engine";
-import { act, newGame, type Game } from "./game";
+import { act, newRun, seedFromQuery, type RunDriver } from "./runDriver";
 
 const THROW_LABEL = { rock: "Rock", paper: "Paper", scissors: "Scissors" };
 
@@ -67,11 +67,31 @@ function lastReveal(events: readonly GameEvent[]) {
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
+/** The Run's seed from `?seed=N`, or a random one written back into the URL. */
+function initialSeed() {
+  const fromUrl = seedFromQuery(window.location.search);
+  if (fromUrl !== null) return fromUrl;
+  const seed = randomSeed();
+  const url = new URL(window.location.href);
+  url.searchParams.set("seed", String(seed));
+  window.history.replaceState(null, "", url);
+  return seed;
+}
+
+function linkFor(seed: number) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("seed", String(seed));
+  return url.toString();
+}
+
 export function App() {
-  const [game, setGame] = useState<Game>(() => newGame(GAUNTLET, randomSeed()));
-  const view = privateView(game.state, "player");
+  const [run, setRun] = useState<RunDriver>(() =>
+    newRun(GAUNTLET, initialSeed()),
+  );
+  const [copied, setCopied] = useState(false);
+  const view = privateView(run.state, "player");
   const { player, opponent } = view.sides;
-  const reveal = lastReveal(game.playerEvents);
+  const reveal = lastReveal(run.playerEvents);
   const outcomeText = !reveal
     ? null
     : reveal.outcome === "tie"
@@ -93,7 +113,19 @@ export function App() {
           Opponent {view.lineup.position + 1}/{view.lineup.length}:{" "}
           {view.lineup.opponentName}
         </span>
-        <span>Seed {game.seed}</span>
+        <span style={row}>
+          Seed {run.seed}
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(linkFor(run.seed))
+                .then(() => setCopied(true));
+            }}
+          >
+            {copied ? "Link copied" : "Copy link"}
+          </button>
+        </span>
       </header>
 
       <section style={band} aria-label="Opponent zone">
@@ -127,7 +159,9 @@ export function App() {
         ) : (
           <span>Pick a Card to commit.</span>
         )}
-        {view.hand.length === 0 && <span>Both Hands are empty.</span>}
+        {view.hand.length === 0 && opponent.handCount === 0 && (
+          <span>Both Hands are empty.</span>
+        )}
       </section>
 
       <section style={band} aria-label="Player zone">
@@ -137,8 +171,8 @@ export function App() {
               key={card.id}
               card={card}
               onClick={() =>
-                setGame(
-                  act(game, {
+                setRun(
+                  act(run, {
                     type: "commit",
                     side: "player",
                     cardId: card.id,

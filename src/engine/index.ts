@@ -11,4 +11,5 @@ export {
   type GameState,
   type StepResult,
 } from "./run";
+export { int, next, seedRng, shuffle, type Rng } from "./rng";
 export * from "./types";

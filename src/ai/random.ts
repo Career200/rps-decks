@@ -1,4 +1,4 @@
-import { int, seedRng } from "../engine/rng";
+import { int, seedRng } from "../engine";
 import type { Strategy } from "./strategy";
 
 /** Commits a uniformly random Card from the Hand, from its own seeded RNG. */
