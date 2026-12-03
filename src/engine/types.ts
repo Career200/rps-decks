@@ -1,0 +1,103 @@
+/** Public types of the Run API. Plain objects only: no immer types leak out. */
+
+export type Side = "player" | "opponent";
+export const SIDES: readonly Side[] = ["player", "opponent"];
+
+export type Throw = "rock" | "paper" | "scissors";
+
+/** A Card as written in config: a Throw with Damage. */
+export type CardSpec = { readonly throw: Throw; readonly damage: number };
+
+/** A Card in play. `id` is unique within a Run. */
+export type Card = CardSpec & { readonly id: string };
+
+export type AuthoredOpponent = {
+  readonly name: string;
+  readonly deck: readonly CardSpec[];
+  readonly hp: number;
+};
+
+/** A Gauntlet Run: the Starter Deck against a Lineup of Authored Opponents. */
+export type RunConfig = {
+  readonly starter: { readonly deck: readonly CardSpec[]; readonly hp: number };
+  readonly lineup: readonly AuthoredOpponent[];
+};
+
+export type Action = {
+  readonly type: "commit";
+  readonly side: Side;
+  readonly cardId: string;
+};
+
+/** Who may see an event: everyone, or only one Side. */
+export type Audience = "public" | { readonly side: Side };
+
+export type RoundOutcome = Side | "tie";
+
+export type GameEvent =
+  | {
+      readonly type: "MatchStarted";
+      readonly audience: "public";
+      readonly opponentIndex: number;
+      readonly opponentName: string;
+      readonly startingHp: Readonly<Record<Side, number>>;
+    }
+  | {
+      readonly type: "CardsDrawn";
+      readonly audience: "public";
+      readonly side: Side;
+      readonly count: number;
+    }
+  | {
+      readonly type: "CardDrawn";
+      readonly audience: { readonly side: Side };
+      readonly side: Side;
+      readonly card: Card;
+    }
+  | {
+      readonly type: "CardCommitted";
+      readonly audience: "public";
+      readonly side: Side;
+    }
+  | {
+      readonly type: "RoundRevealed";
+      readonly audience: "public";
+      readonly round: number;
+      readonly cards: Readonly<Record<Side, Card>>;
+      /** The Side whose Throw won, or a tie. */
+      readonly outcome: RoundOutcome;
+    }
+  | {
+      readonly type: "DamageDealt";
+      readonly audience: "public";
+      /** The Side that took the Damage. */
+      readonly side: Side;
+      readonly amount: number;
+      readonly hp: number;
+    };
+
+export type SidePublicView = {
+  readonly hp: number;
+  readonly startingHp: number;
+  readonly handCount: number;
+  readonly committed: boolean;
+};
+
+export type PublicView = {
+  readonly phase: "round";
+  /** 1-based number of the Round being played in this Match. */
+  readonly round: number;
+  readonly lineup: {
+    /** 0-based index of the current Authored Opponent. */
+    readonly position: number;
+    readonly length: number;
+    readonly opponentName: string;
+  };
+  readonly sides: Readonly<Record<Side, SidePublicView>>;
+};
+
+export type PrivateView = PublicView & {
+  readonly side: Side;
+  readonly hand: readonly Card[];
+  readonly committedCard: Card | null;
+};

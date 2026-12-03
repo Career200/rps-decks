@@ -16,6 +16,7 @@
     "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0; lefthook install"
   },
   "dependencies": {
+    "immer": "^11.2.14",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
