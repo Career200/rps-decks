@@ -1,5 +1,7 @@
 # v1 plan: engine prototype
 
+> **Superseded.** Prototype 0001 (`docs/prototypes/0001-gameloop.md`) changed the rules this plan describes, and its tickets (#2–#8) are being replaced by a spec. For current language see `GLOSSARY.md` and ADR 0002. Kept for history only: don't build from it.
+
 Goal: a working **prototype** of the core loop. Prototype means plain Rock, Paper and Scissors Cards only, with no Rules. It's built test-first as a pure TypeScript engine. On top of the engine sit a RandomStrategy, a headless simulator, and a minimal text-level React page for playing a Run by hand.
 
 Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Architecture: [ADR 0001](./adr/0001-pure-engine-with-views.md). Loop diagram: [Game Loop doc](https://claude.ai/artifact/KnseH7itUrxRs3o3fLZevo).
