@@ -89,7 +89,7 @@ export type SidePublicView = {
   /** How many Cards are left to draw. Never their order. */
   readonly drawPileCount: number;
   /** Played Cards, in play order. Public: every one was revealed. */
-  readonly spent: readonly Card[];
+  readonly spentPile: readonly Card[];
   readonly committed: boolean;
 };
 

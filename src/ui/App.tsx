@@ -97,7 +97,7 @@ function lastIndexOf(events: readonly GameEvent[], t: GameEvent["type"]) {
 }
 
 /** The events since the current Match started. */
-function thisMatch(events: readonly GameEvent[]) {
+function eventsThisMatch(events: readonly GameEvent[]) {
   const start = lastIndexOf(events, "MatchStarted");
   return events.slice(start + 1);
 }
@@ -195,12 +195,12 @@ export function App() {
   }, [copied]);
   const view = privateView(run.state, "player");
   const { player, opponent } = view.sides;
-  const matchEvents = thisMatch(run.playerEvents);
+  const matchEvents = eventsThisMatch(run.playerEvents);
   const reveals = matchEvents.filter(
     (e): e is Reveal => e.type === "RoundRevealed",
   );
   const reveal = reveals.at(-1);
-  const cycles = cyclesSinceReveal(matchEvents);
+  const cyclingSides = cyclesSinceReveal(matchEvents);
   const outcomeText = !reveal
     ? null
     : reveal.outcome === "tie"
@@ -249,7 +249,7 @@ export function App() {
           ))}
         </div>
         <span>Draw pile: {opponent.drawPileCount}</span>
-        <SpentPile cards={opponent.spent} />
+        <SpentPile cards={opponent.spentPile} />
       </section>
 
       <section style={band} aria-label="Clash">
@@ -268,7 +268,7 @@ export function App() {
         ) : (
           <span>Round {view.round}: pick a Card to commit.</span>
         )}
-        {cycles.map((side) => (
+        {cyclingSides.map((side) => (
           <strong key={side} role="status">
             {side === "player" ? "Your" : `${view.lineup.opponentName}'s`} Spent
             pile was shuffled into the Draw pile: a new Cycle starts.
@@ -297,7 +297,7 @@ export function App() {
           ))}
         </div>
         <span>Draw pile: {player.drawPileCount}</span>
-        <SpentPile cards={player.spent} />
+        <SpentPile cards={player.spentPile} />
         <div style={row}>
           <strong>You</strong>
           <span>

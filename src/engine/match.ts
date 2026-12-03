@@ -22,7 +22,7 @@ export type MatchSideState = {
   drawPile: Card[];
   hand: Card[];
   /** Played Cards, in play order. */
-  spent: Card[];
+  spentPile: Card[];
   committed: Card | null;
 };
 
@@ -61,7 +61,7 @@ export function startMatch(
       startingHp: hp,
       drawPile,
       hand: [],
-      spent: [],
+      spentPile: [],
       committed: null,
     };
   }
@@ -76,15 +76,15 @@ export function startMatch(
  */
 function draw(ctx: StepContext, match: MatchState, side: Side, n: number) {
   const s = match.sides[side];
-  const first = Math.min(n, s.drawPile.length);
-  takeTop(ctx, match, side, first);
-  if (first === n || s.spent.length === 0) return;
-  const [drawPile, rng] = shuffle(ctx.rng, s.spent);
+  const beforeCycle = Math.min(n, s.drawPile.length);
+  takeTop(ctx, match, side, beforeCycle);
+  if (beforeCycle === n || s.spentPile.length === 0) return;
+  const [drawPile, rng] = shuffle(ctx.rng, s.spentPile);
   ctx.rng = rng;
   s.drawPile = drawPile;
-  s.spent = [];
+  s.spentPile = [];
   ctx.events.push({ type: "CycleStarted", audience: "public", side });
-  takeTop(ctx, match, side, Math.min(n - first, s.drawPile.length));
+  takeTop(ctx, match, side, Math.min(n - beforeCycle, s.drawPile.length));
 }
 
 /** Moves the top `n` Cards of the Draw pile into the Hand. */
@@ -172,8 +172,8 @@ function reveal(ctx: StepContext, match: MatchState) {
     });
   }
 
-  player.spent.push(player.committed);
-  opponent.spent.push(opponent.committed);
+  player.spentPile.push(player.committed);
+  opponent.spentPile.push(opponent.committed);
   player.committed = null;
   opponent.committed = null;
   match.round += 1;

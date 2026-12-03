@@ -11,7 +11,7 @@ import {
   type GameState,
 } from "./run";
 import { card, oneOpponentRun } from "./testing";
-import type { GameEvent, Side, Throw } from "./types";
+import { SIDES, type GameEvent, type Side, type Throw } from "./types";
 
 /** Commits the first Card of the given Throw from `side`'s Hand. */
 function commitThrow(state: GameState, side: Side, t: Throw) {
@@ -86,7 +86,7 @@ describe("revealing a Round", () => {
     const { state } = oneOpponentRun();
     const { events } = playRound(state, "paper", "rock");
 
-    for (const side of ["player", "opponent"] as const) {
+    for (const side of SIDES) {
       const [reveal] = ofType(eventsFor(events, side), "RoundRevealed");
       expect(reveal?.audience).toBe("public");
       expect(reveal?.cards.player.throw).toBe("paper");
@@ -148,7 +148,7 @@ describe("who must act, and what they may do", () => {
     const { state } = oneOpponentRun();
 
     expect([...pendingSides(state)].sort()).toEqual(["opponent", "player"]);
-    for (const side of ["player", "opponent"] as const) {
+    for (const side of SIDES) {
       const ids = privateView(state, side)
         .hand.map((c) => c.id)
         .sort();
@@ -337,7 +337,7 @@ describe("refilling the Hand", () => {
     for (let round = 1; round <= 2; round++) {
       const step = playFirstCards(state);
       state = step.state;
-      for (const side of ["player", "opponent"] as const) {
+      for (const side of SIDES) {
         expect(privateView(state, side).hand).toHaveLength(3);
         expect(publicView(state).sides[side].handCount).toBe(3);
       }
@@ -363,8 +363,8 @@ describe("refilling the Hand", () => {
 describe("the Spent pile", () => {
   it("starts empty", () => {
     const { state } = oneOpponentRun(fiveCards);
-    for (const side of ["player", "opponent"] as const)
-      expect(publicView(state).sides[side].spent).toEqual([]);
+    for (const side of SIDES)
+      expect(publicView(state).sides[side].spentPile).toEqual([]);
   });
 
   it("holds each Side's played Cards in play order, in both Sides' views", () => {
@@ -374,15 +374,16 @@ describe("the Spent pile", () => {
     state = r2.state;
     const reveals = ofType([...r1.events, ...r2.events], "RoundRevealed");
 
-    for (const viewer of ["player", "opponent"] as const) {
+    for (const viewer of SIDES) {
       const { sides } = privateView(state, viewer);
-      for (const side of ["player", "opponent"] as const)
-        expect(sides[side].spent).toEqual(reveals.map((r) => r.cards[side]));
+      for (const side of SIDES)
+        expect(sides[side].spentPile).toEqual(
+          reveals.map((r) => r.cards[side]),
+        );
     }
-    expect(publicView(state).sides.player.spent.map((c) => c.throw)).toEqual([
-      "paper",
-      "rock",
-    ]);
+    expect(
+      publicView(state).sides.player.spentPile.map((c) => c.throw),
+    ).toEqual(["paper", "rock"]);
   });
 });
 
@@ -391,7 +392,7 @@ describe("the Draw pile", () => {
     const start = oneOpponentRun(fiveCards);
     const { state } = playFirstCards(start.state);
 
-    for (const viewer of ["player", "opponent"] as const) {
+    for (const viewer of SIDES) {
       const before = privateView(start.state, viewer).sides;
       const after = privateView(state, viewer).sides;
       expect(before.player.drawPileCount).toBe(2);
@@ -407,18 +408,18 @@ describe("the Draw pile", () => {
     const step = playFirstCards(start.state);
     const all = [...start.events, ...step.events];
 
-    for (const side of ["player", "opponent"] as const) {
+    for (const side of SIDES) {
       const view = privateView(step.state, side);
       const seen = new Set([
         ...view.hand.map((c) => c.id),
-        ...view.sides[side].spent.map((c) => c.id),
+        ...view.sides[side].spentPile.map((c) => c.id),
       ]);
       const faceDown = [0, 1, 2, 3, 4]
         .map((i) => `${side}-${i}`)
         .filter((id) => !seen.has(id));
       expect(faceDown).toHaveLength(1);
 
-      for (const viewer of ["player", "opponent"] as const) {
+      for (const viewer of SIDES) {
         const text = JSON.stringify([
           privateView(step.state, viewer),
           eventsFor(all, viewer),
@@ -447,10 +448,10 @@ describe("a Cycle", () => {
     expect(publicView(two.state).sides.player.drawPileCount).toBe(0);
 
     const { state } = playRounds(two.state, 1);
-    for (const side of ["player", "opponent"] as const) {
+    for (const side of SIDES) {
       const s = publicView(state).sides[side];
       expect(s.handCount).toBe(3);
-      expect(s.spent).toEqual([]);
+      expect(s.spentPile).toEqual([]);
       expect(s.drawPileCount).toBe(2);
     }
   });
@@ -459,7 +460,7 @@ describe("a Cycle", () => {
     const two = playRounds(oneOpponentRun(fiveCards).state, 2);
     const { events } = playRounds(two.state, 1);
 
-    for (const viewer of ["player", "opponent"] as const) {
+    for (const viewer of SIDES) {
       const seen = eventsFor(events, viewer)
         .filter((e) => e.audience === "public")
         .map((e) =>
