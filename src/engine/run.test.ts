@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAction,
+  createRun,
   eventsFor,
   IllegalActionError,
   legalActions,
@@ -213,6 +214,31 @@ describe("who must act, and what they may do", () => {
         cardId: "player-0",
       }),
     ).toThrow(IllegalActionError);
+  });
+
+  it("waits on nobody once either Hand is empty, so no commit is left unrevealed", () => {
+    let { state } = oneOpponentRun({
+      playerDeck: [card("rock"), card("paper")],
+      opponentDeck: [card("rock"), card("rock"), card("rock")],
+    });
+    for (const t of ["rock", "paper"] as const)
+      state = playRound(state, t, "rock").state;
+
+    expect(privateView(state, "opponent").hand).toHaveLength(1);
+    expect(pendingSides(state)).toEqual([]);
+    expect(legalActions(state, "opponent")).toEqual([]);
+  });
+
+  it("leaves the caller's config unfrozen", () => {
+    const deck = [card("rock"), card("paper"), card("scissors")];
+    const config = {
+      starter: { deck, hp: 10 },
+      lineup: [{ name: "X", deck: [...deck], hp: 8 }],
+    };
+    createRun(config, 1);
+
+    expect(Object.isFrozen(config)).toBe(false);
+    expect(Object.isFrozen(config.starter.deck)).toBe(false);
   });
 });
 
