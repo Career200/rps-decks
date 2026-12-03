@@ -1,0 +1,144 @@
+/**
+ * The Run API: the engine's one public interface (ADR 0001). Readers never
+ * look inside a GameState; they go through a Side's view and filtered events.
+ * The Run mode here is the Gauntlet; the Match itself is played by ./match.
+ */
+import { freeze, produce } from "immer";
+import { commit, startMatch, type MatchState, type StepContext } from "./match";
+import { seedRng, type Rng } from "./rng";
+import {
+  SIDES,
+  type Action,
+  type CardSpec,
+  type GameEvent,
+  type PrivateView,
+  type PublicView,
+  type RunConfig,
+  type Side,
+} from "./types";
+
+/** Opaque to readers: use the views. */
+export type GameState = {
+  readonly rng: Rng;
+  readonly config: RunConfig;
+  readonly lineupIndex: number;
+  readonly match: MatchState;
+};
+
+export type StepResult = {
+  readonly state: GameState;
+  readonly events: readonly GameEvent[];
+};
+
+const withIds = (side: Side, deck: readonly CardSpec[]) =>
+  deck.map((c, i) => ({
+    id: `${side}-${i}`,
+    throw: c.throw,
+    damage: c.damage,
+  }));
+
+export function createRun(config: RunConfig, seed: number): StepResult {
+  const opponent = config.lineup[0];
+  if (!opponent) throw new Error("createRun: the Lineup is empty");
+  const ctx: StepContext = { rng: seedRng(seed), events: [] };
+  ctx.events.push({
+    type: "MatchStarted",
+    audience: "public",
+    opponentIndex: 0,
+    opponentName: opponent.name,
+    startingHp: { player: config.starter.hp, opponent: opponent.hp },
+  });
+  const match = startMatch(ctx, {
+    player: {
+      deck: withIds("player", config.starter.deck),
+      hp: config.starter.hp,
+    },
+    opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
+  });
+  const state: GameState = { rng: ctx.rng, config, lineupIndex: 0, match };
+  return { state: freeze(state, true), events: freeze(ctx.events, true) };
+}
+
+export class IllegalActionError extends Error {
+  override name = "IllegalActionError";
+}
+
+/** The Sides that must act before the game can move on. */
+export function pendingSides(state: GameState): Side[] {
+  return SIDES.filter((side) => {
+    const s = state.match.sides[side];
+    return s.committed === null && s.hand.length > 0;
+  });
+}
+
+/** Every action `side` may take now; empty when it is not pending. */
+export function legalActions(state: GameState, side: Side): Action[] {
+  if (!pendingSides(state).includes(side)) return [];
+  return state.match.sides[side].hand.map((c) => ({
+    type: "commit",
+    side,
+    cardId: c.id,
+  }));
+}
+
+/** Applies a legal action. Throws IllegalActionError on any other. */
+export function applyAction(state: GameState, action: Action): StepResult {
+  const legal = legalActions(state, action.side).some(
+    (a) => a.type === action.type && a.cardId === action.cardId,
+  );
+  if (!legal)
+    throw new IllegalActionError(
+      `${action.side} may not ${action.type} ${action.cardId}`,
+    );
+  const events: GameEvent[] = [];
+  const next = produce(state, (draft) => {
+    const ctx: StepContext = { rng: draft.rng, events };
+    commit(ctx, draft.match, action.side, action.cardId);
+    draft.rng = ctx.rng;
+  });
+  return { state: next, events: freeze(events, true) };
+}
+
+/** The events `side` may see: public ones and its own private ones. */
+export function eventsFor(
+  events: readonly GameEvent[],
+  side: Side,
+): GameEvent[] {
+  return events.filter(
+    (e) => e.audience === "public" || e.audience.side === side,
+  );
+}
+
+export function publicView(state: GameState): PublicView {
+  const { match } = state;
+  const sides = {} as Record<Side, PublicView["sides"][Side]>;
+  for (const side of SIDES) {
+    const s = match.sides[side];
+    sides[side] = {
+      hp: s.hp,
+      startingHp: s.startingHp,
+      handCount: s.hand.length,
+      committed: s.committed !== null,
+    };
+  }
+  return {
+    phase: "round",
+    round: match.round,
+    lineup: {
+      position: state.lineupIndex,
+      length: state.config.lineup.length,
+      opponentName: state.config.lineup[state.lineupIndex]?.name ?? "",
+    },
+    sides,
+  };
+}
+
+export function privateView(state: GameState, side: Side): PrivateView {
+  const s = state.match.sides[side];
+  return {
+    ...publicView(state),
+    side,
+    hand: [...s.hand],
+    committedCard: s.committed,
+  };
+}

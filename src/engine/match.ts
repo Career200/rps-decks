@@ -1,0 +1,143 @@
+/**
+ * The Match engine (ADR 0002): plays one Match between two Sides and knows
+ * nothing about Run modes. Internal to the engine; tests go through the Run
+ * API. Functions mutate the state they are given, so the Run API calls them
+ * on an immer draft.
+ */
+import { shuffle, type Rng } from "./rng";
+import {
+  SIDES,
+  type Card,
+  type GameEvent,
+  type RoundOutcome,
+  type Side,
+  type Throw,
+} from "./types";
+
+export type MatchSideSetup = { deck: readonly Card[]; hp: number };
+
+export type MatchSideState = {
+  hp: number;
+  startingHp: number;
+  drawPile: Card[];
+  hand: Card[];
+  committed: Card | null;
+};
+
+export type MatchState = {
+  /** 1-based number of the Round being played. */
+  round: number;
+  sides: Record<Side, MatchSideState>;
+};
+
+/** Mutable context threaded through a step: the RNG and the events emitted. */
+export type StepContext = { rng: Rng; events: GameEvent[] };
+
+/**
+ * A plain copy of a Card for an event. Events outlive the step, so they must
+ * never hold a reference into the (possibly drafted) state.
+ */
+const snap = (c: Card): Card => ({
+  id: c.id,
+  throw: c.throw,
+  damage: c.damage,
+});
+
+const HAND_SIZE = 3;
+
+export function startMatch(
+  ctx: StepContext,
+  setup: Record<Side, MatchSideSetup>,
+): MatchState {
+  const sides = {} as Record<Side, MatchSideState>;
+  for (const side of SIDES) {
+    const { deck, hp } = setup[side];
+    const [drawPile, rng] = shuffle(ctx.rng, deck);
+    ctx.rng = rng;
+    sides[side] = { hp, startingHp: hp, drawPile, hand: [], committed: null };
+  }
+  const match: MatchState = { round: 1, sides };
+  for (const side of SIDES) draw(ctx, match, side, HAND_SIZE);
+  return match;
+}
+
+function draw(ctx: StepContext, match: MatchState, side: Side, n: number) {
+  const s = match.sides[side];
+  const drawn = s.drawPile.splice(0, n);
+  s.hand.push(...drawn);
+  for (const card of drawn)
+    ctx.events.push({
+      type: "CardDrawn",
+      audience: { side },
+      side,
+      card: snap(card),
+    });
+  ctx.events.push({
+    type: "CardsDrawn",
+    audience: "public",
+    side,
+    count: drawn.length,
+  });
+}
+
+/** Moves a Card from `side`'s Hand into its commit. Assumes it is legal. */
+export function commit(
+  ctx: StepContext,
+  match: MatchState,
+  side: Side,
+  cardId: string,
+) {
+  const s = match.sides[side];
+  const i = s.hand.findIndex((c) => c.id === cardId);
+  const [card] = s.hand.splice(i, 1);
+  s.committed = card ?? null;
+  ctx.events.push({ type: "CardCommitted", audience: "public", side });
+  if (SIDES.every((x) => match.sides[x].committed)) reveal(ctx, match);
+}
+
+const BEATS: Record<Throw, Throw> = {
+  rock: "scissors",
+  scissors: "paper",
+  paper: "rock",
+};
+
+const other = (side: Side): Side => (side === "player" ? "opponent" : "player");
+
+function reveal(ctx: StepContext, match: MatchState) {
+  const { player, opponent } = match.sides;
+  if (!player.committed || !opponent.committed) return;
+  const cards = {
+    player: snap(player.committed),
+    opponent: snap(opponent.committed),
+  };
+
+  let outcome: RoundOutcome = "tie";
+  if (BEATS[cards.player.throw] === cards.opponent.throw) outcome = "player";
+  else if (BEATS[cards.opponent.throw] === cards.player.throw)
+    outcome = "opponent";
+
+  ctx.events.push({
+    type: "RoundRevealed",
+    audience: "public",
+    round: match.round,
+    cards,
+    outcome,
+  });
+
+  if (outcome !== "tie") {
+    const loser = match.sides[other(outcome)];
+    const amount = cards[outcome].damage;
+    loser.hp -= amount;
+    ctx.events.push({
+      type: "DamageDealt",
+      audience: "public",
+      side: other(outcome),
+      amount,
+      hp: loser.hp,
+    });
+  }
+
+  player.committed = null;
+  opponent.committed = null;
+  match.round += 1;
+}
