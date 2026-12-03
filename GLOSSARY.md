@@ -31,7 +31,7 @@ A Side reaching 0 HP, which ends the Match with that Side beaten.
 _Avoid_: Death, kill, knockout
 
 **Drawn Match**:
-A Match in which both Sides are KO'd in the same Round. The Run mode decides what it counts as.
+A Match that ends with no winner: both Sides are KO'd in the same Round, or the Round cap is reached with neither KO'd. The Run mode decides what it counts as.
 _Avoid_: Tie (a tie is a Round outcome), mutual KO, stalemate
 
 ### Cards and piles
