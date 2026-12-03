@@ -55,7 +55,13 @@ export function createRun(config: RunConfig, seed: number): StepResult {
     },
     opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
   });
-  const state: GameState = { rng: ctx.rng, config, lineupIndex: 0, match };
+  // Keep our own copy: freezing the state must not freeze the caller's config.
+  const state: GameState = {
+    rng: ctx.rng,
+    config: structuredClone(config),
+    lineupIndex: 0,
+    match,
+  };
   return { state: freeze(state, true), events: freeze(ctx.events, true) };
 }
 
@@ -63,12 +69,17 @@ export class IllegalActionError extends Error {
   override name = "IllegalActionError";
 }
 
-/** The Sides that must act before the game can move on. */
+/**
+ * The Sides that must act before the game can move on. A Round needs both
+ * Sides, so once either has nothing to commit, nobody is pending.
+ */
 export function pendingSides(state: GameState): Side[] {
-  return SIDES.filter((side) => {
-    const s = state.match.sides[side];
-    return s.committed === null && s.hand.length > 0;
-  });
+  const { sides } = state.match;
+  const roundPlayable = SIDES.every(
+    (side) => sides[side].committed !== null || sides[side].hand.length > 0,
+  );
+  if (!roundPlayable) return [];
+  return SIDES.filter((side) => sides[side].committed === null);
 }
 
 /** Every action `side` may take now; empty when it is not pending. */

@@ -80,7 +80,7 @@ function draw(ctx: StepContext, match: MatchState, side: Side, n: number) {
   });
 }
 
-/** Moves a Card from `side`'s Hand into its commit. Assumes it is legal. */
+/** Moves a Card from `side`'s Hand into its commit. Throws if it isn't there. */
 export function commit(
   ctx: StepContext,
   match: MatchState,
@@ -89,6 +89,7 @@ export function commit(
 ) {
   const s = match.sides[side];
   const i = s.hand.findIndex((c) => c.id === cardId);
+  if (i === -1) throw new Error(`commit: ${cardId} is not in ${side}'s Hand`);
   const [card] = s.hand.splice(i, 1);
   s.committed = card ?? null;
   ctx.events.push({ type: "CardCommitted", audience: "public", side });

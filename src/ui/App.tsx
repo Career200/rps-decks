@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { GAUNTLET } from "../content/gauntlet";
 import { privateView, type Card, type GameEvent } from "../engine";
 import { act, newRun, seedFromQuery, type RunDriver } from "./runDriver";
@@ -84,14 +84,41 @@ function linkFor(seed: number) {
   return url.toString();
 }
 
+/**
+ * Copies `link`, resolving true on success. Without the Clipboard API (e.g.
+ * a playtest over plain http on the LAN) or if it refuses, shows the link in
+ * a prompt so it can be copied by hand, and resolves false.
+ */
+async function copyLink(link: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(link);
+      return true;
+    }
+  } catch {
+    // fall through to the manual copy
+  }
+  window.prompt("Copy this link:", link);
+  return false;
+}
+
 export function App() {
   const [run, setRun] = useState<RunDriver>(() =>
     newRun(GAUNTLET, initialSeed()),
   );
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
   const view = privateView(run.state, "player");
   const { player, opponent } = view.sides;
   const reveal = lastReveal(run.playerEvents);
+  // A Round needs a Card from each Side.
+  const roundPlayable =
+    (view.hand.length > 0 || view.committedCard !== null) &&
+    (opponent.handCount > 0 || opponent.committed);
   const outcomeText = !reveal
     ? null
     : reveal.outcome === "tie"
@@ -118,9 +145,7 @@ export function App() {
           <button
             type="button"
             onClick={() => {
-              void navigator.clipboard
-                .writeText(linkFor(run.seed))
-                .then(() => setCopied(true));
+              void copyLink(linkFor(run.seed)).then(setCopied);
             }}
           >
             {copied ? "Link copied" : "Copy link"}
@@ -144,9 +169,9 @@ export function App() {
       </section>
 
       <section style={band} aria-label="Clash">
-        <span>Round {view.round}</span>
         {reveal ? (
           <>
+            <span>Round {reveal.round}</span>
             <div style={row}>
               <span>You</span>
               <CardFace card={reveal.cards.player} />
@@ -157,10 +182,12 @@ export function App() {
             <span>{outcomeText}</span>
           </>
         ) : (
-          <span>Pick a Card to commit.</span>
+          <span>Round {view.round}: pick a Card to commit.</span>
         )}
-        {view.hand.length === 0 && opponent.handCount === 0 && (
-          <span>Both Hands are empty.</span>
+        {roundPlayable ? (
+          reveal && <span>Next: Round {view.round}</span>
+        ) : (
+          <span>No more Rounds: a Hand is empty.</span>
         )}
       </section>
 
