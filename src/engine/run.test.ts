@@ -139,7 +139,6 @@ describe("revealing a Round", () => {
     expect(view.round).toBe(2);
     expect(view.sides.player.committed).toBe(false);
     expect(view.sides.opponent.committed).toBe(false);
-    expect(view.sides.player.handCount).toBe(2);
     expect(privateView(after, "player").committedCard).toBeNull();
   });
 });
@@ -171,11 +170,10 @@ describe("who must act, and what they may do", () => {
     expect(legalActions(after, "opponent")).toHaveLength(3);
   });
 
-  it("waits on nobody once the Hands are empty", () => {
-    let { state } = oneOpponentRun();
-    for (const t of ["rock", "paper", "scissors"] as const)
-      state = playRound(state, t, "rock").state;
+  it("waits on nobody when a Side has no Card to commit", () => {
+    const { state } = oneOpponentRun({ opponentDeck: [] });
 
+    expect(privateView(state, "player").hand).toHaveLength(3);
     expect(pendingSides(state)).toEqual([]);
     expect(legalActions(state, "player")).toEqual([]);
     expect(legalActions(state, "opponent")).toEqual([]);
@@ -203,9 +201,7 @@ describe("who must act, and what they may do", () => {
   });
 
   it("throws on acting when not pending", () => {
-    let { state } = oneOpponentRun();
-    for (const t of ["rock", "paper", "scissors"] as const)
-      state = playRound(state, t, "rock").state;
+    const { state } = oneOpponentRun({ opponentDeck: [] });
 
     expect(() =>
       applyAction(state, {
@@ -214,19 +210,6 @@ describe("who must act, and what they may do", () => {
         cardId: "player-0",
       }),
     ).toThrow(IllegalActionError);
-  });
-
-  it("waits on nobody once either Hand is empty, so no commit is left unrevealed", () => {
-    let { state } = oneOpponentRun({
-      playerDeck: [card("rock"), card("paper")],
-      opponentDeck: [card("rock"), card("rock"), card("rock")],
-    });
-    for (const t of ["rock", "paper"] as const)
-      state = playRound(state, t, "rock").state;
-
-    expect(privateView(state, "opponent").hand).toHaveLength(1);
-    expect(pendingSides(state)).toEqual([]);
-    expect(legalActions(state, "opponent")).toEqual([]);
   });
 
   it("leaves the caller's config unfrozen", () => {
@@ -296,7 +279,8 @@ describe("determinism", () => {
       const start = oneOpponentRun(config);
       const all: GameEvent[] = [...start.events];
       let { state } = start;
-      while (pendingSides(state).length > 0) {
+      // 12 Rounds of 5-Card Decks cross several Cycles.
+      for (let round = 0; round < 12; round++) {
         for (const side of pendingSides(state)) {
           const [action] = legalActions(state, side);
           if (!action) throw new Error("no legal action");
@@ -310,5 +294,204 @@ describe("determinism", () => {
 
     expect(play(42)).toEqual(play(42));
     expect(play(42)).not.toEqual(play(43));
+  });
+});
+
+const fiveCards = {
+  playerDeck: [
+    card("rock"),
+    card("rock"),
+    card("paper"),
+    card("paper"),
+    card("scissors"),
+  ],
+  opponentDeck: [
+    card("rock"),
+    card("rock"),
+    card("rock"),
+    card("paper"),
+    card("scissors"),
+  ],
+};
+
+/** Plays a Round with each Side's first Card in Hand. */
+function playFirstCards(state: GameState) {
+  const pick = (s: GameState, side: Side) =>
+    privateView(s, side).hand[0]?.id ?? "";
+  const a = applyAction(state, {
+    type: "commit",
+    side: "player",
+    cardId: pick(state, "player"),
+  });
+  const b = applyAction(a.state, {
+    type: "commit",
+    side: "opponent",
+    cardId: pick(a.state, "opponent"),
+  });
+  return { state: b.state, events: [...a.events, ...b.events] };
+}
+
+describe("refilling the Hand", () => {
+  it("refills both Hands to 3 after every Round", () => {
+    let { state } = oneOpponentRun(fiveCards);
+    for (let round = 1; round <= 2; round++) {
+      const step = playFirstCards(state);
+      state = step.state;
+      for (const side of ["player", "opponent"] as const) {
+        expect(privateView(state, side).hand).toHaveLength(3);
+        expect(publicView(state).sides[side].handCount).toBe(3);
+      }
+      expect(publicView(state).round).toBe(round + 1);
+    }
+  });
+
+  it("tells the other Side only how many Cards were drawn", () => {
+    const { state } = oneOpponentRun(fiveCards);
+    const { events } = playFirstCards(state);
+
+    const seen = eventsFor(events, "player");
+    expect(ofType(seen, "CardsDrawn")).toEqual([
+      { type: "CardsDrawn", audience: "public", side: "player", count: 1 },
+      { type: "CardsDrawn", audience: "public", side: "opponent", count: 1 },
+    ]);
+    const drawn = ofType(seen, "CardDrawn");
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]?.side).toBe("player");
+  });
+});
+
+describe("the Spent pile", () => {
+  it("starts empty", () => {
+    const { state } = oneOpponentRun(fiveCards);
+    for (const side of ["player", "opponent"] as const)
+      expect(publicView(state).sides[side].spent).toEqual([]);
+  });
+
+  it("holds each Side's played Cards in play order, in both Sides' views", () => {
+    let { state } = oneOpponentRun(fiveCards);
+    const r1 = playRound(state, "paper", "rock");
+    const r2 = playRound(r1.state, "rock", "rock");
+    state = r2.state;
+    const reveals = ofType([...r1.events, ...r2.events], "RoundRevealed");
+
+    for (const viewer of ["player", "opponent"] as const) {
+      const { sides } = privateView(state, viewer);
+      for (const side of ["player", "opponent"] as const)
+        expect(sides[side].spent).toEqual(reveals.map((r) => r.cards[side]));
+    }
+    expect(publicView(state).sides.player.spent.map((c) => c.throw)).toEqual([
+      "paper",
+      "rock",
+    ]);
+  });
+});
+
+describe("the Draw pile", () => {
+  it("shows each Side's Draw pile count in both views", () => {
+    const start = oneOpponentRun(fiveCards);
+    const { state } = playFirstCards(start.state);
+
+    for (const viewer of ["player", "opponent"] as const) {
+      const before = privateView(start.state, viewer).sides;
+      const after = privateView(state, viewer).sides;
+      expect(before.player.drawPileCount).toBe(2);
+      expect(before.opponent.drawPileCount).toBe(2);
+      expect(after.player.drawPileCount).toBe(1);
+      expect(after.opponent.drawPileCount).toBe(1);
+    }
+  });
+
+  it("names no Card still in the Draw pile in any view or event", () => {
+    // After one Round each 5-Card Deck has 3 in Hand, 1 Spent, 1 face down.
+    const start = oneOpponentRun(fiveCards);
+    const step = playFirstCards(start.state);
+    const all = [...start.events, ...step.events];
+
+    for (const side of ["player", "opponent"] as const) {
+      const view = privateView(step.state, side);
+      const seen = new Set([
+        ...view.hand.map((c) => c.id),
+        ...view.sides[side].spent.map((c) => c.id),
+      ]);
+      const faceDown = [0, 1, 2, 3, 4]
+        .map((i) => `${side}-${i}`)
+        .filter((id) => !seen.has(id));
+      expect(faceDown).toHaveLength(1);
+
+      for (const viewer of ["player", "opponent"] as const) {
+        const text = JSON.stringify([
+          privateView(step.state, viewer),
+          eventsFor(all, viewer),
+        ]);
+        expect(text).not.toContain(`"${faceDown[0]}"`);
+      }
+    }
+  });
+});
+
+describe("a Cycle", () => {
+  /** Plays `n` Rounds with each Side's first Card, collecting the events. */
+  function playRounds(state: GameState, n: number) {
+    const events: GameEvent[] = [];
+    for (let i = 0; i < n; i++) {
+      const step = playFirstCards(state);
+      state = step.state;
+      events.push(...step.events);
+    }
+    return { state, events };
+  }
+
+  it("shuffles the Spent pile into the Draw pile when a draw can't be met, then draws the rest", () => {
+    // 5-Card Decks: after two Rounds the Draw pile is empty and 2 are Spent.
+    const two = playRounds(oneOpponentRun(fiveCards).state, 2);
+    expect(publicView(two.state).sides.player.drawPileCount).toBe(0);
+
+    const { state } = playRounds(two.state, 1);
+    for (const side of ["player", "opponent"] as const) {
+      const s = publicView(state).sides[side];
+      expect(s.handCount).toBe(3);
+      expect(s.spent).toEqual([]);
+      expect(s.drawPileCount).toBe(2);
+    }
+  });
+
+  it("announces the Cycle to both Sides, between the reveal and the draw", () => {
+    const two = playRounds(oneOpponentRun(fiveCards).state, 2);
+    const { events } = playRounds(two.state, 1);
+
+    for (const viewer of ["player", "opponent"] as const) {
+      const seen = eventsFor(events, viewer)
+        .filter((e) => e.audience === "public")
+        .map((e) =>
+          e.type === "CycleStarted" || e.type === "CardsDrawn"
+            ? `${e.type}:${e.side}`
+            : e.type,
+        )
+        .filter((t) => t !== "CardCommitted" && t !== "DamageDealt");
+      expect(seen).toEqual([
+        "RoundRevealed",
+        "CycleStarted:player",
+        "CardsDrawn:player",
+        "CycleStarted:opponent",
+        "CardsDrawn:opponent",
+      ]);
+    }
+    expect(ofType(events, "CycleStarted")[0]).toEqual({
+      type: "CycleStarted",
+      audience: "public",
+      side: "player",
+    });
+  });
+
+  it("does not start a Cycle while the Draw pile can still supply the draw", () => {
+    const { events } = playRounds(oneOpponentRun(fiveCards).state, 2);
+    expect(ofType(events, "CycleStarted")).toEqual([]);
+  });
+
+  it("keeps a Match going for as long as it lasts", () => {
+    const { state, events } = playRounds(oneOpponentRun(fiveCards).state, 20);
+    expect(publicView(state).round).toBe(21);
+    expect(pendingSides(state).sort()).toEqual(["opponent", "player"]);
+    expect(ofType(events, "CycleStarted").length).toBeGreaterThan(0);
   });
 });

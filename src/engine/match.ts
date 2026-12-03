@@ -21,6 +21,8 @@ export type MatchSideState = {
   startingHp: number;
   drawPile: Card[];
   hand: Card[];
+  /** Played Cards, in play order. */
+  spent: Card[];
   committed: Card | null;
 };
 
@@ -54,14 +56,40 @@ export function startMatch(
     const { deck, hp } = setup[side];
     const [drawPile, rng] = shuffle(ctx.rng, deck);
     ctx.rng = rng;
-    sides[side] = { hp, startingHp: hp, drawPile, hand: [], committed: null };
+    sides[side] = {
+      hp,
+      startingHp: hp,
+      drawPile,
+      hand: [],
+      spent: [],
+      committed: null,
+    };
   }
   const match: MatchState = { round: 1, sides };
   for (const side of SIDES) draw(ctx, match, side, HAND_SIZE);
   return match;
 }
 
+/**
+ * Draws `n` Cards into `side`'s Hand. If the Draw pile runs out partway, draws
+ * what's left, shuffles the Spent pile in (a public Cycle) and draws the rest.
+ */
 function draw(ctx: StepContext, match: MatchState, side: Side, n: number) {
+  const s = match.sides[side];
+  const first = Math.min(n, s.drawPile.length);
+  takeTop(ctx, match, side, first);
+  if (first === n || s.spent.length === 0) return;
+  const [drawPile, rng] = shuffle(ctx.rng, s.spent);
+  ctx.rng = rng;
+  s.drawPile = drawPile;
+  s.spent = [];
+  ctx.events.push({ type: "CycleStarted", audience: "public", side });
+  takeTop(ctx, match, side, Math.min(n - first, s.drawPile.length));
+}
+
+/** Moves the top `n` Cards of the Draw pile into the Hand. */
+function takeTop(ctx: StepContext, match: MatchState, side: Side, n: number) {
+  if (n === 0) return;
   const s = match.sides[side];
   const drawn = s.drawPile.splice(0, n);
   s.hand.push(...drawn);
@@ -78,6 +106,12 @@ function draw(ctx: StepContext, match: MatchState, side: Side, n: number) {
     side,
     count: drawn.length,
   });
+}
+
+/** Draws `side`'s Hand back up to Hand size. */
+function refill(ctx: StepContext, match: MatchState, side: Side) {
+  const missing = HAND_SIZE - match.sides[side].hand.length;
+  if (missing > 0) draw(ctx, match, side, missing);
 }
 
 /** Moves a Card from `side`'s Hand into its commit. Throws if it isn't there. */
@@ -138,7 +172,10 @@ function reveal(ctx: StepContext, match: MatchState) {
     });
   }
 
+  player.spent.push(player.committed);
+  opponent.spent.push(opponent.committed);
   player.committed = null;
   opponent.committed = null;
   match.round += 1;
+  for (const side of SIDES) refill(ctx, match, side);
 }

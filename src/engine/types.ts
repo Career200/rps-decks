@@ -55,6 +55,12 @@ export type GameEvent =
       readonly card: Card;
     }
   | {
+      /** `side`'s Spent pile was shuffled into its Draw pile. */
+      readonly type: "CycleStarted";
+      readonly audience: "public";
+      readonly side: Side;
+    }
+  | {
       readonly type: "CardCommitted";
       readonly audience: "public";
       readonly side: Side;
@@ -80,6 +86,10 @@ export type SidePublicView = {
   readonly hp: number;
   readonly startingHp: number;
   readonly handCount: number;
+  /** How many Cards are left to draw. Never their order. */
+  readonly drawPileCount: number;
+  /** Played Cards, in play order. Public: every one was revealed. */
+  readonly spent: readonly Card[];
   readonly committed: boolean;
 };
 
