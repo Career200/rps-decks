@@ -13,3 +13,7 @@ The five default label names: `needs-triage`, `needs-info`, `ready-for-agent`, `
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
 How a Match and a Run play, as pseudocode: `docs/flow/` (`match.md`, `run.md`). Engine changes update it in the same PR; see `CODING_STANDARDS.md`.
+
+### Checking the page
+
+UI changes: look at the page with `pnpm shot` before reporting done. It plays a seeded Run headless and saves screenshots (options at the top of `scripts/shot.mjs`).
