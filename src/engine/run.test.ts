@@ -526,9 +526,40 @@ describe("a Cycle", () => {
   });
 
   it("keeps a Match going for as long as it lasts", () => {
-    const { state, events } = playRounds(oneOpponentRun(fiveCards).state, 20);
+    const long = { ...fiveCards, playerHp: 100, opponentHp: 100 };
+    const { state, events } = playRounds(oneOpponentRun(long).state, 20);
     expect(publicView(state).round).toBe(21);
     expect(pendingSides(state).sort()).toEqual(["opponent", "player"]);
     expect(ofType(events, "CycleStarted").length).toBeGreaterThan(0);
+  });
+});
+
+describe("the end of a Match", () => {
+  it("ends the Match when a Side is KO'd, and the KO'd Side loses", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { state: after, events } = playRound(state, "paper", "rock");
+
+    expect(publicView(after).sides.opponent.hp).toBe(0);
+    for (const side of SIDES)
+      expect(ofType(eventsFor(events, side), "MatchEnded")).toEqual([
+        { type: "MatchEnded", audience: "public", outcome: "player" },
+      ]);
+  });
+
+  it("makes the player lose when the player is KO'd", () => {
+    const { state } = oneOpponentRun({ playerHp: 1 });
+    const { events } = playRound(state, "scissors", "rock");
+
+    expect(ofType(events, "MatchEnded")[0]?.outcome).toBe("opponent");
+  });
+
+  it("does not refill after the final Round", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { state: after, events } = playRound(state, "paper", "rock");
+
+    expect(ofType(events, "CardsDrawn")).toEqual([]);
+    for (const side of SIDES)
+      expect(publicView(after).sides[side].handCount).toBe(2);
+    expect(events.at(-1)?.type).toBe("MatchEnded");
   });
 });

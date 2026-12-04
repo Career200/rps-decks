@@ -34,6 +34,9 @@ export type Audience = "public" | { readonly side: Side };
 
 export type RoundOutcome = Side | "tie";
 
+/** The Side that won the Match, or a Drawn Match. */
+export type MatchOutcome = Side | "draw";
+
 export type GameEvent =
   | {
       readonly type: "MatchStarted";
@@ -80,6 +83,11 @@ export type GameEvent =
       readonly side: Side;
       readonly amount: number;
       readonly hp: number;
+    }
+  | {
+      readonly type: "MatchEnded";
+      readonly audience: "public";
+      readonly outcome: MatchOutcome;
     };
 
 export type SidePublicView = {
