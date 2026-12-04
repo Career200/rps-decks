@@ -37,6 +37,12 @@ export type StepResult = {
   readonly events: readonly GameEvent[];
 };
 
+/** A Card as Throw and Damage only, for the public Deck: no id. */
+const specOf = (c: CardSpec): CardSpec => ({
+  throw: c.throw,
+  damage: c.damage,
+});
+
 const withIds = (side: Side, deck: readonly CardSpec[]) =>
   deck.map((c, i) => ({
     id: `${side}-${i}`,
@@ -60,8 +66,8 @@ export function createRun(config: RunConfig, seed: number): StepResult {
     opponentIndex: 0,
     opponentName: opponent.name,
     decks: {
-      player: decks.player.map((c) => ({ ...c })),
-      opponent: decks.opponent.map((c) => ({ ...c })),
+      player: decks.player.map(specOf),
+      opponent: decks.opponent.map(specOf),
     },
     startingHp: { player: config.starter.hp, opponent: opponent.hp },
   });
@@ -177,7 +183,7 @@ export function publicView(state: GameState): PublicView {
   for (const side of SIDES) {
     const s = match.sides[side];
     sides[side] = {
-      deck: s.deck.map((c) => ({ ...c })),
+      deck: s.deck.map(specOf),
       hp: s.hp,
       startingHp: s.startingHp,
       handCount: s.hand.length,

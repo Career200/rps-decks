@@ -32,16 +32,6 @@ const ofType = <T extends GameEvent["type"]>(
   t: T,
 ) => events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === t);
 
-/**
- * Views and events as text, for leak checks: everything but the Decks. A Deck
- * is public and listed in Deck order, the same whatever the shuffle or play
- * (see "counting information"), so naming its Cards gives nothing away.
- */
-const outsideDecks = (value: unknown) =>
-  JSON.stringify(value, (key, v: unknown) =>
-    key === "deck" || key === "decks" ? undefined : v,
-  );
-
 const throws = (cards: readonly { throw: string }[]) =>
   cards.map((c) => c.throw).sort();
 
@@ -59,12 +49,12 @@ describe("starting a Run", () => {
     expect(player.sides.opponent.handCount).toBe(3);
     expect(player.sides.player.hp).toBe(10);
     expect(player.sides.opponent.hp).toBe(8);
-    expect(outsideDecks(player)).not.toContain('"opponent-');
+    expect(JSON.stringify(player)).not.toContain('"opponent-');
 
     const opponent = privateView(state, "opponent");
     expect(throws(opponent.hand)).toEqual(["paper", "rock", "rock"]);
     expect(opponent.sides.player.handCount).toBe(3);
-    expect(outsideDecks(opponent)).not.toContain('"player-');
+    expect(JSON.stringify(opponent)).not.toContain('"player-');
   });
 });
 
@@ -78,7 +68,7 @@ describe("committing a Card", () => {
     const opponent = privateView(step.state, "opponent");
     expect(opponent.sides.player.committed).toBe(true);
     expect(opponent.sides.player.handCount).toBe(2);
-    expect(outsideDecks(opponent)).not.toContain(cardId);
+    expect(JSON.stringify(opponent)).not.toContain(cardId);
 
     const seen = eventsFor(step.events, "opponent");
     expect(seen).toEqual([
@@ -271,7 +261,7 @@ describe("event audiences", () => {
       { type: "CardsDrawn", audience: "public", side: "player", count: 3 },
       { type: "CardsDrawn", audience: "public", side: "opponent", count: 3 },
     ]);
-    expect(outsideDecks(seen)).not.toContain('"opponent-');
+    expect(JSON.stringify(seen)).not.toContain('"opponent-');
   });
 });
 
@@ -445,7 +435,7 @@ describe("the Draw pile", () => {
       expect(faceDown).toHaveLength(1);
 
       for (const viewer of SIDES) {
-        const text = outsideDecks([
+        const text = JSON.stringify([
           privateView(step.state, viewer),
           eventsFor(all, viewer),
         ]);
@@ -478,7 +468,7 @@ describe("the Draw pile", () => {
       expect(faceDown).toHaveLength(2);
 
       for (const viewer of SIDES) {
-        const text = outsideDecks([
+        const text = JSON.stringify([
           privateView(step.state, viewer),
           eventsFor(fromCycle, viewer),
         ]);
@@ -572,28 +562,14 @@ describe("counting information", () => {
       card("rock"),
     ],
   };
-  const labels = (cards: readonly { throw: string; damage: number }[]) =>
-    cards.map((c) => `${c.throw} ${c.damage}`);
 
-  it("shows each Side's full Deck, in Deck order, in both views", () => {
+  it("shows each Side's full Deck, in Deck order, as Throw and Damage only, in both views", () => {
     const { state } = oneOpponentRun(lopsided);
 
     for (const viewer of SIDES) {
       const { sides } = privateView(state, viewer);
-      expect(labels(sides.player.deck)).toEqual([
-        "rock 1",
-        "rock 1",
-        "paper 1",
-        "paper 1",
-        "scissors 1",
-      ]);
-      expect(labels(sides.opponent.deck)).toEqual([
-        "scissors 1",
-        "rock 2",
-        "rock 1",
-        "paper 1",
-        "rock 1",
-      ]);
+      expect(sides.player.deck).toEqual(lopsided.playerDeck);
+      expect(sides.opponent.deck).toEqual(lopsided.opponentDeck);
     }
   });
 
@@ -617,20 +593,10 @@ describe("counting information", () => {
     for (const viewer of SIDES) {
       const [started] = ofType(eventsFor(events, viewer), "MatchStarted");
       expect(started?.audience).toBe("public");
-      expect(labels(started?.decks.player ?? [])).toEqual([
-        "rock 1",
-        "rock 1",
-        "paper 1",
-        "paper 1",
-        "scissors 1",
-      ]);
-      expect(labels(started?.decks.opponent ?? [])).toEqual([
-        "scissors 1",
-        "rock 2",
-        "rock 1",
-        "paper 1",
-        "rock 1",
-      ]);
+      expect(started?.decks).toEqual({
+        player: lopsided.playerDeck,
+        opponent: lopsided.opponentDeck,
+      });
     }
   });
 

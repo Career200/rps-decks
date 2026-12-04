@@ -51,8 +51,8 @@ export type GameEvent =
       readonly audience: "public";
       readonly opponentIndex: number;
       readonly opponentName: string;
-      /** Both whole Decks, in Deck order. */
-      readonly decks: Readonly<Record<Side, readonly Card[]>>;
+      /** Both whole Decks, in Deck order, as Throw and Damage only. */
+      readonly decks: Readonly<Record<Side, readonly CardSpec[]>>;
       readonly startingHp: Readonly<Record<Side, number>>;
     }
   | {
@@ -109,8 +109,12 @@ export type GameEvent =
     };
 
 export type SidePublicView = {
-  /** The whole Deck, in Deck order: it says nothing about the shuffle. */
-  readonly deck: readonly Card[];
+  /**
+   * The whole Deck, in Deck order: it says nothing about the shuffle. Throw
+   * and Damage only: no Card ids, so it can't name a Card in the Hand or the
+   * Draw pile.
+   */
+  readonly deck: readonly CardSpec[];
   readonly hp: number;
   readonly startingHp: number;
   readonly handCount: number;

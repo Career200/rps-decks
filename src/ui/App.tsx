@@ -5,6 +5,7 @@ import {
   privateView,
   THROWS,
   type Card,
+  type CardSpec,
   type GameEvent,
   type Side,
   type SidePublicView,
@@ -81,7 +82,7 @@ const smallCard: CSSProperties = {
 };
 
 /** A Card in a pile or the Round strip: just its Throw and Damage. */
-function MiniCard({ card }: { card: Card }) {
+function MiniCard({ card }: { card: CardSpec }) {
   return (
     <span style={smallCard}>
       {THROW_LABEL[card.throw]} {card.damage}
@@ -98,7 +99,7 @@ function ThrowColumns({
   cards,
 }: {
   title: string;
-  cards: Readonly<Record<Throw, readonly Card[]>>;
+  cards: Readonly<Record<Throw, readonly CardSpec[]>>;
 }) {
   const total = THROWS.reduce((n, t) => n + cards[t].length, 0);
   return (
@@ -112,8 +113,8 @@ function ThrowColumns({
             <span style={{ fontSize: "0.8rem" }}>
               {THROW_LABEL[t]} ×{cards[t].length}
             </span>
-            {cards[t].map((c) => (
-              <MiniCard key={c.id} card={c} />
+            {cards[t].map((c, i) => (
+              <MiniCard key={i} card={c} />
             ))}
           </div>
         ))}
@@ -122,10 +123,10 @@ function ThrowColumns({
   );
 }
 
-const byThrow = (cards: readonly Card[]) =>
+const byThrow = (cards: readonly CardSpec[]) =>
   Object.fromEntries(
     THROWS.map((t) => [t, cards.filter((c) => c.throw === t)]),
-  ) as Record<Throw, Card[]>;
+  ) as Record<Throw, CardSpec[]>;
 
 /** A Side's Deck and Spent pile, side by side, in R/P/S columns. */
 function Counting({ side }: { side: SidePublicView }) {

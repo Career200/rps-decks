@@ -27,7 +27,8 @@ apply action(action)
 
 ```text
 public view
-  each Side: Deck (every Card, in Deck order: nothing about the shuffle),
+  each Side: Deck (Throw and Damage of every Card, in Deck order:
+                   no ids, nothing about the shuffle),
              HP, starting HP, Hand count, Draw pile count,
              Spent pile (play order, and grouped by Throw),
              committed yes/no
@@ -51,7 +52,7 @@ create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
   RNG = seed                             # seed + actions replay the Run exactly
   Card ids: "<Side>-<index in its Deck>"
   Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
-  emit MatchStarted {Opponent index, name, both Decks (Deck order),
+  emit MatchStarted {Opponent index, name, both Decks (as in the view),
                     both starting HPs}   → public
   start Match(player: Starter Deck + HP, Opponent: its Deck + HP; Round cap)
   phase = Round
