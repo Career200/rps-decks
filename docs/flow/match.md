@@ -13,7 +13,7 @@ start Match(each Side: Deck, starting HP; Round cap)
     Draw pile = shuffle(Deck)
     Hand, Spent pile = empty; no commit
   for each Side (player first): draw(Side, 3)
-  Round = 1
+  Round = 1; tied Rounds in a row = 0
 ```
 
 ## Round
@@ -30,6 +30,7 @@ reveal
   outcome = the Side whose Throw beats the other's, else tie
             # Rock beats Scissors, Scissors beats Paper, Paper beats Rock
   emit RoundRevealed {Round, both Cards, outcome}      → public
+  tied Rounds in a row = +1 on a tie, else 0
   if not a tie
     loser HP -= winning Card's Damage    # may go to 0 or below
     emit DamageDealt {loser, amount, HP}               → public
@@ -45,7 +46,8 @@ A separate step after the reveal, so that later timing points can sit between th
 end of Round
   if a Side is at 0 HP or below (KO'd)
     one Side KO'd: it loses; both KO'd: Drawn Match
-  else if Round = Round cap: Drawn Match # the cap never decides a winner
+  else if tied Rounds in a row = Round cap: Drawn Match
+                                         # the cap never decides a winner
   if the Match ended
     emit MatchEnded {winner, or draw}    → public
     stop: no refill after the final Round
