@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { GAUNTLET } from "../content/gauntlet";
 import {
   legalActions,
@@ -9,7 +9,6 @@ import {
   type GameEvent,
   type Side,
   type SidePublicView,
-  type Throw,
 } from "../engine";
 import { act, newRun, seedFromQuery, type RunDriver } from "./runDriver";
 
@@ -37,21 +36,29 @@ const column: CSSProperties = {
 const cardBox: CSSProperties = {
   border: "1px solid #333",
   borderRadius: 4,
-  width: "5.5rem",
+  width: "4.5rem",
   height: "4rem",
+  boxSizing: "border-box",
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
   justifyContent: "center",
   background: "white",
   font: "inherit",
+  flexShrink: 0,
 };
+const backColor = "#ccc";
 
-function CardFace({ card, onClick }: { card: Card; onClick?: () => void }) {
+/** Damage as a symbol, so Card faces don't wrap. */
+function Damage({ amount }: { amount: number }) {
+  return <span title="Damage">✦{amount}</span>;
+}
+
+function CardFace({ card, onClick }: { card: CardSpec; onClick?: () => void }) {
   const body = (
     <>
       <strong>{THROW_LABEL[card.throw]}</strong>
-      <span>Damage {card.damage}</span>
+      <Damage amount={card.damage} />
     </>
   );
   return onClick ? (
@@ -69,7 +76,53 @@ function CardFace({ card, onClick }: { card: Card; onClick?: () => void }) {
 
 function CardBack() {
   return (
-    <div style={{ ...cardBox, background: "#ccc" }} aria-label="Card back" />
+    <div style={{ ...cardBox, background: backColor }} aria-label="Card back" />
+  );
+}
+
+/** An empty place for a Card, e.g. the player's commit before it is made. */
+function CardSlot({ label }: { label: string }) {
+  return (
+    <div
+      style={{
+        ...cardBox,
+        border: "1px dashed #999",
+        color: "#777",
+        fontSize: "0.8rem",
+      }}
+    >
+      {label}
+    </div>
+  );
+}
+
+/** The Draw pile: a stack of Card backs with the count on top. */
+function DrawPile({ count }: { count: number }) {
+  const layer = (offset: number): CSSProperties => ({
+    ...cardBox,
+    position: "absolute",
+    top: offset,
+    left: offset,
+    background: backColor,
+  });
+  return (
+    <div
+      aria-label={`Draw pile: ${count}`}
+      title="Draw pile"
+      style={{ position: "relative", width: "4.9rem", height: "4.4rem" }}
+    >
+      {count === 0 ? (
+        <CardSlot label="0" />
+      ) : (
+        <>
+          {count > 2 && <div style={layer(6)} />}
+          {count > 1 && <div style={layer(3)} />}
+          <div style={{ ...layer(0), fontSize: "1.4rem", fontWeight: "bold" }}>
+            {count}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -77,64 +130,145 @@ const smallCard: CSSProperties = {
   ...cardBox,
   width: "auto",
   height: "auto",
+  flexDirection: "row",
+  gap: "0.2rem",
   padding: "0.1rem 0.3rem",
   fontSize: "0.8rem",
 };
 
-/** A Card in a pile or the Round strip: just its Throw and Damage. */
+/** A small face-up Card: its Throw and Damage on one line. */
 function MiniCard({ card }: { card: CardSpec }) {
   return (
     <span style={smallCard}>
-      {THROW_LABEL[card.throw]} {card.damage}
+      {THROW_LABEL[card.throw]} <Damage amount={card.damage} />
     </span>
   );
 }
 
 /**
- * Cards in three columns, one per Throw, for counting. The same component shows
- * a Deck and a Spent pile in both zones. Order within a column is kept.
+ * The Spent pile: small face-up Cards in play order, dimmed. Mirrored, play
+ * order runs right to left, so it starts next to the Hand either way.
  */
-function ThrowColumns({
-  title,
+function SpentPile({
   cards,
+  mirrored,
 }: {
-  title: string;
-  cards: Readonly<Record<Throw, readonly CardSpec[]>>;
+  cards: readonly Card[];
+  mirrored: boolean;
 }) {
-  const total = THROWS.reduce((n, t) => n + cards[t].length, 0);
   return (
-    <figure style={{ margin: 0 }} aria-label={title}>
-      <figcaption>
-        {title} ({total})
-      </figcaption>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 5rem)" }}>
-        {THROWS.map((t) => (
-          <div key={t} style={{ ...column, borderLeft: "1px solid #ccc" }}>
-            <span style={{ fontSize: "0.8rem" }}>
-              {THROW_LABEL[t]} ×{cards[t].length}
-            </span>
-            {cards[t].map((c, i) => (
-              <MiniCard key={i} card={c} />
-            ))}
-          </div>
-        ))}
-      </div>
-    </figure>
+    <div
+      aria-label="Spent pile"
+      title="Spent pile"
+      style={{
+        display: "flex",
+        flexDirection: mirrored ? "row-reverse" : "row",
+        flexWrap: "wrap",
+        alignContent: "flex-start",
+        gap: "0.25rem",
+        width: "10rem",
+        minHeight: "4rem",
+        opacity: 0.5,
+      }}
+    >
+      {cards.map((c) => (
+        <MiniCard key={c.id} card={c} />
+      ))}
+    </div>
   );
 }
 
-const byThrow = (cards: readonly CardSpec[]) =>
-  Object.fromEntries(
-    THROWS.map((t) => [t, cards.filter((c) => c.throw === t)]),
-  ) as Record<Throw, CardSpec[]>;
+/**
+ * The Deck as one line of text, e.g. "Rock ×2 · Rock ✦2 ×1 · Paper ×1".
+ * Damage is shown only when it isn't 1.
+ */
+function deckLine(deck: readonly CardSpec[]) {
+  const counts = new Map<string, number>();
+  const ordered = [...deck].sort(
+    (a, b) =>
+      THROWS.indexOf(a.throw) - THROWS.indexOf(b.throw) || a.damage - b.damage,
+  );
+  for (const c of ordered) {
+    const label =
+      c.damage === 1
+        ? THROW_LABEL[c.throw]
+        : `${THROW_LABEL[c.throw]} ✦${c.damage}`;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, n]) => `${label} ×${n}`).join(" · ");
+}
 
-/** A Side's Deck and Spent pile, side by side, in R/P/S columns. */
-function Counting({ side }: { side: SidePublicView }) {
-  return (
-    <div style={{ ...row, alignItems: "flex-start", gap: "1.5rem" }}>
-      <ThrowColumns title="Deck" cards={byThrow(side.deck)} />
-      <ThrowColumns title="Spent pile" cards={side.spentByThrow} />
+/**
+ * One Side's zone. The strip reads Draw pile | Hand | Spent pile. The
+ * Opponent's zone mirrors the player's, like two players at one table: its
+ * strip is reversed and sits at the bottom, next to the middle.
+ */
+function Zone({
+  label,
+  name,
+  side,
+  hand,
+  cycled,
+  mirrored,
+}: {
+  label: string;
+  name: string;
+  side: SidePublicView;
+  hand: ReactNode;
+  cycled: boolean;
+  mirrored: boolean;
+}) {
+  const info = (
+    <div key="info">
+      <div style={row}>
+        <strong>{name}</strong>
+        <span>
+          HP {side.hp}/{side.startingHp}
+        </span>
+      </div>
+      <div style={{ fontSize: "0.85rem" }} title="Deck">
+        Deck: {deckLine(side.deck)}
+      </div>
     </div>
+  );
+  // A fixed slot: the Cycle message never changes the layout.
+  const cycle = (
+    <div key="cycle" role="status" style={{ minHeight: "1.5em" }}>
+      {cycled && (
+        <strong>
+          New Cycle: the Spent pile was shuffled into the Draw pile.
+        </strong>
+      )}
+    </div>
+  );
+  const strip = (
+    <div
+      key="strip"
+      style={{
+        ...row,
+        alignItems: "flex-start",
+        gap: "1rem",
+        flexDirection: mirrored ? "row-reverse" : "row",
+        justifyContent: mirrored ? "flex-end" : "flex-start",
+      }}
+    >
+      <DrawPile count={side.drawPileCount} />
+      <div
+        style={{
+          ...row,
+          minWidth: "14.5rem",
+          flexDirection: mirrored ? "row-reverse" : "row",
+        }}
+      >
+        {hand}
+      </div>
+      <SpentPile cards={side.spentPile} mirrored={mirrored} />
+    </div>
+  );
+  return (
+    <section style={band} aria-label={label}>
+      {mirrored ? [info, cycle, strip] : [strip, cycle, info]}
+    </section>
   );
 }
 
@@ -173,11 +307,17 @@ function cyclesSinceReveal(events: readonly GameEvent[]): Side[] {
 }
 
 const OUTCOME_SHORT = {
-  player: "You win",
-  opponent: "Opponent wins",
+  player: "Win",
+  opponent: "Lose",
   tie: "Tie",
 };
 
+const throwText = (c: CardSpec) =>
+  c.damage === 1
+    ? THROW_LABEL[c.throw]
+    : `${THROW_LABEL[c.throw]} ✦${c.damage}`;
+
+/** This Match's Rounds, two lines each: the result, then "Rock vs Paper". */
 function RoundStrip({ reveals }: { reveals: readonly Reveal[] }) {
   if (reveals.length === 0) return null;
   return (
@@ -186,22 +326,32 @@ function RoundStrip({ reveals }: { reveals: readonly Reveal[] }) {
       style={{
         ...row,
         flexWrap: "wrap",
+        alignItems: "stretch",
         listStyle: "none",
         padding: 0,
         margin: 0,
+        gap: "0.25rem",
       }}
     >
       {reveals.map((r) => (
         <li
           key={r.round}
+          title={`Round ${r.round}`}
           style={{
             border: "1px solid #ccc",
-            padding: "0.25rem",
-            fontSize: "0.8rem",
+            padding: "0.1rem 0.3rem",
+            fontSize: "0.75rem",
+            lineHeight: 1.3,
           }}
         >
-          R{r.round}: <MiniCard card={r.cards.player} /> vs{" "}
-          <MiniCard card={r.cards.opponent} /> {OUTCOME_SHORT[r.outcome]}
+          <div>
+            <strong>
+              R{r.round} {OUTCOME_SHORT[r.outcome]}
+            </strong>
+          </div>
+          <div>
+            {throwText(r.cards.player)} vs {throwText(r.cards.opponent)}
+          </div>
         </li>
       ))}
     </ol>
@@ -297,7 +447,7 @@ export function App() {
     <main
       style={{
         fontFamily: "system-ui, sans-serif",
-        maxWidth: 640,
+        maxWidth: 760,
         margin: "1rem auto",
       }}
     >
@@ -319,22 +469,16 @@ export function App() {
         </span>
       </header>
 
-      <section style={band} aria-label="Opponent zone">
-        <div style={row}>
-          <strong>{view.lineup.opponentName}</strong>
-          <span>
-            HP {opponent.hp}/{opponent.startingHp}
-          </span>
-          {opponent.committed && <em>has committed</em>}
-        </div>
-        <div style={row}>
-          {Array.from({ length: opponent.handCount }, (_, i) => (
-            <CardBack key={i} />
-          ))}
-        </div>
-        <span>Draw pile: {opponent.drawPileCount}</span>
-        <Counting side={opponent} />
-      </section>
+      <Zone
+        label="Opponent zone"
+        name={view.lineup.opponentName}
+        side={opponent}
+        cycled={cyclingSides.includes("opponent")}
+        mirrored
+        hand={Array.from({ length: opponent.handCount }, (_, i) => (
+          <CardBack key={i} />
+        ))}
+      />
 
       {matchEnded && !matchEndSeen ? (
         <section style={band} aria-label="End of Match">
@@ -373,61 +517,63 @@ export function App() {
           </button>
         </section>
       ) : (
-        <section style={band} aria-label="Clash">
-          {reveal ? (
-            <>
-              <span>Round {reveal.round}</span>
-              <div style={row}>
-                <span>You</span>
-                <CardFace card={reveal.cards.player} />
-                <span>vs</span>
+        <section
+          style={{ ...band, flexDirection: "row", alignItems: "center" }}
+          aria-label="Clash"
+        >
+          {/* Opponent's Cards on top, the player's below, as at the table. */}
+          <div style={column} aria-label="Last Round">
+            {reveal ? (
+              <>
                 <CardFace card={reveal.cards.opponent} />
-                <span>Opponent</span>
-              </div>
-              <span>{outcomeText}</span>
-            </>
-          ) : (
-            <span>Round {view.round}: pick a Card to commit.</span>
-          )}
-          {cyclingSides.map((side) => (
-            <strong key={side} role="status">
-              {side === "player" ? "Your" : `${view.lineup.opponentName}'s`}{" "}
-              Spent pile was shuffled into the Draw pile: a new Cycle starts.
-            </strong>
-          ))}
-          {reveal && <span>Next: Round {view.round}</span>}
-          <RoundStrip reveals={reveals} />
+                <span style={{ fontSize: "0.8rem" }}>
+                  R{reveal.round} {OUTCOME_SHORT[reveal.outcome]}
+                </span>
+                <CardFace card={reveal.cards.player} />
+              </>
+            ) : (
+              <>
+                <CardSlot label="" />
+                <span style={{ fontSize: "0.8rem" }}>&nbsp;</span>
+                <CardSlot label="" />
+              </>
+            )}
+          </div>
+          <div style={column} aria-label="This Round">
+            {opponent.committed ? <CardBack /> : <CardSlot label="Opponent" />}
+            <span style={{ fontSize: "0.8rem" }}>Round {view.round}</span>
+            <CardSlot label="Your pick" />
+          </div>
+          <div style={{ ...column, alignItems: "flex-start", flex: 1 }}>
+            <span>{outcomeText ?? "Pick a Card to commit."}</span>
+            <RoundStrip reveals={reveals} />
+          </div>
         </section>
       )}
 
-      <section style={band} aria-label="Player zone">
-        <div style={row}>
-          {view.hand.map((card) => (
-            <CardFace
-              key={card.id}
-              card={card}
-              {...(canAct && {
-                onClick: () =>
-                  setRun(
-                    act(run, {
-                      type: "commit",
-                      side: "player",
-                      cardId: card.id,
-                    }),
-                  ),
-              })}
-            />
-          ))}
-        </div>
-        <span>Draw pile: {player.drawPileCount}</span>
-        <Counting side={player} />
-        <div style={row}>
-          <strong>You</strong>
-          <span>
-            HP {player.hp}/{player.startingHp}
-          </span>
-        </div>
-      </section>
+      <Zone
+        label="Player zone"
+        name="You"
+        side={player}
+        cycled={cyclingSides.includes("player")}
+        mirrored={false}
+        hand={view.hand.map((card) => (
+          <CardFace
+            key={card.id}
+            card={card}
+            {...(canAct && {
+              onClick: () =>
+                setRun(
+                  act(run, {
+                    type: "commit",
+                    side: "player",
+                    cardId: card.id,
+                  }),
+                ),
+            })}
+          />
+        ))}
+      />
     </main>
   );
 }
