@@ -7,7 +7,7 @@ Terms are from `GLOSSARY.md`. `→ public` events go to both Sides; `→ Side` e
 ## Start
 
 ```text
-start Match(each Side: Deck, starting HP)
+start Match(each Side: Deck, starting HP; Round cap)
   for each Side
     HP = starting HP
     Draw pile = shuffle(Deck)
@@ -22,7 +22,9 @@ start Match(each Side: Deck, starting HP)
 commit(Side, Card)                       # Run API checks it is legal first
   move Card: Hand → Side's commit
   emit CardCommitted {Side}              → public, never the Card
-  if both Sides have committed: reveal
+  if both Sides have committed
+    reveal
+    end of Round
 
 reveal
   outcome = the Side whose Throw beats the other's, else tie
@@ -33,9 +35,22 @@ reveal
     emit DamageDealt {loser, amount, HP}               → public
   each committed Card → end of its Side's Spent pile   # play order
   clear both commits
+```
+
+## End of Round
+
+A separate step after the reveal, so that later timing points can sit between the two.
+
+```text
+end of Round
+  if a Side is at 0 HP or below (KO'd)
+    one Side KO'd: it loses; both KO'd: Drawn Match
+  else if Round = Round cap: Drawn Match # the cap never decides a winner
+  if the Match ended
+    emit MatchEnded {winner, or draw}    → public
+    stop: no refill after the final Round
   Round += 1
   for each Side (player first): draw(Side, 3 − Hand size)
-  # no Match end yet: KO, Drawn Match and Round cap arrive in #19
 ```
 
 ## Draw and Cycle

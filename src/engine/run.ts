@@ -3,7 +3,7 @@
  * look inside a GameState; they go through a Side's view and filtered events.
  * The Run mode here is the Gauntlet; the Match itself is played by ./match.
  */
-import { freeze, produce } from "immer";
+import { freeze, produce, type Draft } from "immer";
 import { commit, startMatch, type MatchState, type StepContext } from "./match";
 import { seedRng, type Rng } from "./rng";
 import {
@@ -11,9 +11,12 @@ import {
   type Action,
   type CardSpec,
   type GameEvent,
+  type MatchOutcome,
+  type Phase,
   type PrivateView,
   type PublicView,
   type RunConfig,
+  type RunResult,
   type Side,
 } from "./types";
 
@@ -23,6 +26,7 @@ export type GameState = {
   readonly config: RunConfig;
   readonly lineupIndex: number;
   readonly match: MatchState;
+  readonly phase: Phase;
 };
 
 export type StepResult = {
@@ -37,6 +41,8 @@ const withIds = (side: Side, deck: readonly CardSpec[]) =>
     damage: c.damage,
   }));
 
+const DEFAULT_ROUND_CAP = 8;
+
 export function createRun(config: RunConfig, seed: number): StepResult {
   const opponent = config.lineup[0];
   if (!opponent) throw new Error("createRun: the Lineup is empty");
@@ -48,19 +54,24 @@ export function createRun(config: RunConfig, seed: number): StepResult {
     opponentName: opponent.name,
     startingHp: { player: config.starter.hp, opponent: opponent.hp },
   });
-  const match = startMatch(ctx, {
-    player: {
-      deck: withIds("player", config.starter.deck),
-      hp: config.starter.hp,
+  const match = startMatch(
+    ctx,
+    {
+      player: {
+        deck: withIds("player", config.starter.deck),
+        hp: config.starter.hp,
+      },
+      opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
     },
-    opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
-  });
+    config.roundCap ?? DEFAULT_ROUND_CAP,
+  );
   // Keep our own copy: freezing the state must not freeze the caller's config.
   const state: GameState = {
     rng: ctx.rng,
     config: structuredClone(config),
     lineupIndex: 0,
     match,
+    phase: "round",
   };
   return { state: freeze(state, true), events: freeze(ctx.events, true) };
 }
@@ -70,10 +81,12 @@ export class IllegalActionError extends Error {
 }
 
 /**
- * The Sides that must act before the game can move on. A Round needs both
- * Sides, so once either has nothing to commit, nobody is pending.
+ * The Sides that must act before the game can move on. Nobody, once the Run
+ * has ended. A Round needs both Sides, so once either has nothing to commit,
+ * nobody is pending either.
  */
 export function pendingSides(state: GameState): Side[] {
+  if (state.phase === "runEnded") return [];
   const { sides } = state.match;
   const roundPlayable = SIDES.every(
     (side) => sides[side].committed !== null || sides[side].hand.length > 0,
@@ -105,9 +118,30 @@ export function applyAction(state: GameState, action: Action): StepResult {
   const next = produce(state, (draft) => {
     const ctx: StepContext = { rng: draft.rng, events };
     commit(ctx, draft.match, action.side, action.cardId);
+    if (draft.match.outcome) endMatch(ctx, draft, draft.match.outcome);
     draft.rng = ctx.rng;
   });
   return { state: next, events: freeze(events, true) };
+}
+
+/**
+ * What a Match's result means in the Gauntlet. A Drawn Match counts as a
+ * loss. With one Authored Opponent so far, every Match end ends the Run.
+ */
+function endMatch(
+  ctx: StepContext,
+  state: Draft<GameState>,
+  outcome: MatchOutcome,
+) {
+  const result: RunResult = outcome === "player" ? "won" : "lost";
+  state.phase = "runEnded";
+  ctx.events.push({
+    type: "RunEnded",
+    audience: "public",
+    result,
+    opponentIndex: state.lineupIndex,
+    opponentName: state.config.lineup[state.lineupIndex]?.name ?? "",
+  });
 }
 
 /** The events `side` may see: public ones and its own private ones. */
@@ -135,7 +169,7 @@ export function publicView(state: GameState): PublicView {
     };
   }
   return {
-    phase: "round",
+    phase: state.phase,
     round: match.round,
     lineup: {
       position: state.lineupIndex,
