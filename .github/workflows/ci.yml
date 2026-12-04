@@ -2,7 +2,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    # Integration branches gather a spec's ticket PRs before one PR into main.
+    branches: [main, "integration/**"]
   push:
     branches: [main]
 
