@@ -32,8 +32,10 @@ export type MatchSideState = {
 export type MatchState = {
   /** 1-based number of the Round being played. */
   round: number;
-  /** The last Round: a Match still going after it is a Drawn Match. */
+  /** How many tied Rounds in a row make a Drawn Match. */
   roundCap: number;
+  /** Tied Rounds in a row so far; a Round that isn't a tie resets it. */
+  tiesInARow: number;
   sides: Record<Side, MatchSideState>;
   /** Set once the Match has ended. */
   outcome: MatchOutcome | null;
@@ -74,7 +76,13 @@ export function startMatch(
       committed: null,
     };
   }
-  const match: MatchState = { round: 1, roundCap, sides, outcome: null };
+  const match: MatchState = {
+    round: 1,
+    roundCap,
+    tiesInARow: 0,
+    sides,
+    outcome: null,
+  };
   for (const side of SIDES) draw(ctx, match, side, HAND_SIZE);
   return match;
 }
@@ -171,6 +179,7 @@ function reveal(ctx: StepContext, match: MatchState) {
     outcome,
   });
 
+  match.tiesInARow = outcome === "tie" ? match.tiesInARow + 1 : 0;
   if (outcome !== "tie") {
     const loser = match.sides[other(outcome)];
     const amount = cards[outcome].damage;
@@ -191,8 +200,8 @@ function reveal(ctx: StepContext, match: MatchState) {
 }
 
 /**
- * The end of a Round, after the reveal: ends the Match on a KO or at the
- * Round cap, otherwise moves on to the next Round and refills both Hands.
+ * The end of a Round, after the reveal: ends the Match on a KO or once the
+ * Round cap of tied Rounds in a row is reached, otherwise moves on to the next Round and refills both Hands.
  */
 function endRound(ctx: StepContext, match: MatchState) {
   const outcome = matchOutcome(match);
@@ -213,6 +222,6 @@ function matchOutcome(match: MatchState): MatchOutcome | null {
   const koed = SIDES.filter((side) => match.sides[side].hp <= 0);
   const [loser] = koed;
   if (loser) return koed.length > 1 ? "draw" : other(loser);
-  if (match.round >= match.roundCap) return "draw";
+  if (match.tiesInARow >= match.roundCap) return "draw";
   return null;
 }

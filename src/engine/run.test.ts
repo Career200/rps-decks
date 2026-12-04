@@ -654,7 +654,7 @@ describe("the end of a Match", () => {
     ]);
   });
 
-  it("ends as a Drawn Match when the Round cap is reached with neither Side KO'd", () => {
+  it("ends as a Drawn Match after the Round cap's number of tied Rounds in a row", () => {
     const { state } = oneOpponentRun({ roundCap: 2 });
     const r1 = playRound(state, "rock", "rock");
     expect(ofType(r1.events, "MatchEnded")).toEqual([]);
@@ -666,14 +666,15 @@ describe("the end of a Match", () => {
     expect(ofType(r2.events, "CardsDrawn")).toEqual([]);
   });
 
-  it("lets a KO in the cap's Round decide the winner", () => {
-    const { state } = oneOpponentRun({ roundCap: 1, opponentHp: 1 });
-    const { events } = playRound(state, "paper", "rock");
+  it("checks for a KO before the Round cap", () => {
+    // A tie deals no Damage, so the player starts KO'd to meet the cap's tie.
+    const { state } = oneOpponentRun({ roundCap: 1, playerHp: 0 });
+    const { events } = playRound(state, "rock", "rock");
 
-    expect(ofType(events, "MatchEnded")[0]?.outcome).toBe("player");
+    expect(ofType(events, "MatchEnded")[0]?.outcome).toBe("opponent");
   });
 
-  it("caps a Match at 8 Rounds by default", () => {
+  it("ends as a Drawn Match after 8 tied Rounds in a row by default", () => {
     let { state } = oneOpponentRun({
       playerDeck: [card("rock"), card("rock"), card("rock")],
     });
@@ -684,6 +685,33 @@ describe("the end of a Match", () => {
       state = step.state;
       ended.push(...ofType(step.events, "MatchEnded"));
     }
+    expect(ended).toEqual([
+      { type: "MatchEnded", audience: "public", outcome: "draw" },
+    ]);
+  });
+
+  it("counts only tied Rounds in a row: a Round that isn't a tie resets the count", () => {
+    // 3-Card Decks cycle back into the Hand, so every Throw stays playable.
+    let { state } = oneOpponentRun({
+      playerDeck: [card("rock"), card("rock"), card("paper")],
+    });
+    const ended: GameEvent[] = [];
+    const play = (player: Throw, times: number) => {
+      for (let i = 0; i < times; i++) {
+        const step = playRound(state, player, "rock");
+        state = step.state;
+        ended.push(...ofType(step.events, "MatchEnded"));
+      }
+    };
+
+    play("rock", 7);
+    play("paper", 1);
+    play("rock", 7);
+    expect(ended).toEqual([]);
+    expect(publicView(state).round).toBe(16);
+    expect(pendingSides(state).sort()).toEqual(["opponent", "player"]);
+
+    play("rock", 1);
     expect(ended).toEqual([
       { type: "MatchEnded", audience: "public", outcome: "draw" },
     ]);

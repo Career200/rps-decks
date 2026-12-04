@@ -22,7 +22,7 @@ export type AuthoredOpponent = {
 export type RunConfig = {
   readonly starter: { readonly deck: readonly CardSpec[]; readonly hp: number };
   readonly lineup: readonly AuthoredOpponent[];
-  /** The most Rounds a Match lasts before it is a Drawn Match. Default 8. */
+  /** How many tied Rounds in a row make a Drawn Match. Default 8. */
   readonly roundCap?: number;
 };
 

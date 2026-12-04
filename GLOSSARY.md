@@ -34,6 +34,10 @@ _Avoid_: Death, kill, knockout
 A Match that ends with no winner: both Sides are KO'd in the same Round, or the Round cap is reached with neither KO'd. The Run mode decides what it counts as.
 _Avoid_: Tie (a tie is a Round outcome), mutual KO, stalemate
 
+**Round cap**:
+How many tied Rounds in a row end a Match as a Drawn Match (default 8). A Round that isn't a tie resets the count. It never decides a winner, and a KO is checked first. Set by the Run mode.
+_Avoid_: Round limit, turn limit
+
 ### Cards and piles
 
 **Card**:
