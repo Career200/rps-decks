@@ -180,10 +180,19 @@ describe("who must act, and what they may do", () => {
     expect(legalActions(after, "opponent")).toHaveLength(3);
   });
 
-  it("waits on nobody when a Side has no Card to commit", () => {
+  it("waits on nobody when the Opponent has no Card to commit", () => {
     const { state } = oneOpponentRun({ opponentDeck: [] });
 
     expect(privateView(state, "player").hand).toHaveLength(3);
+    expect(pendingSides(state)).toEqual([]);
+    expect(legalActions(state, "player")).toEqual([]);
+    expect(legalActions(state, "opponent")).toEqual([]);
+  });
+
+  it("waits on nobody when the player has no Card to commit", () => {
+    const { state } = oneOpponentRun({ playerDeck: [] });
+
+    expect(privateView(state, "opponent").hand).toHaveLength(3);
     expect(pendingSides(state)).toEqual([]);
     expect(legalActions(state, "player")).toEqual([]);
     expect(legalActions(state, "opponent")).toEqual([]);
@@ -284,6 +293,9 @@ describe("determinism", () => {
           card("paper"),
           card("scissors"),
         ],
+        playerHp: 100,
+        opponentHp: 100,
+        roundCap: 100,
         seed,
       };
       const start = oneOpponentRun(config);
@@ -536,7 +548,13 @@ describe("a Cycle", () => {
   });
 
   it("keeps a Match going for as long as it lasts", () => {
-    const { state, events } = playRounds(oneOpponentRun(fiveCards).state, 20);
+    const long = {
+      ...fiveCards,
+      playerHp: 100,
+      opponentHp: 100,
+      roundCap: 100,
+    };
+    const { state, events } = playRounds(oneOpponentRun(long).state, 20);
     expect(publicView(state).round).toBe(21);
     expect(pendingSides(state).sort()).toEqual(["opponent", "player"]);
     expect(ofType(events, "CycleStarted").length).toBeGreaterThan(0);
@@ -638,5 +656,154 @@ describe("counting information", () => {
         scissors: [],
       });
     }
+  });
+});
+
+describe("the end of a Match", () => {
+  it("ends the Match when a Side is KO'd, and the KO'd Side loses", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { state: after, events } = playRound(state, "paper", "rock");
+
+    expect(publicView(after).sides.opponent.hp).toBe(0);
+    for (const side of SIDES)
+      expect(ofType(eventsFor(events, side), "MatchEnded")).toEqual([
+        { type: "MatchEnded", audience: "public", outcome: "player" },
+      ]);
+  });
+
+  it("makes the player lose when the player is KO'd", () => {
+    const { state } = oneOpponentRun({ playerHp: 1 });
+    const { events } = playRound(state, "scissors", "rock");
+
+    expect(ofType(events, "MatchEnded")[0]?.outcome).toBe("opponent");
+  });
+
+  it("ends as a Drawn Match when both Sides are KO'd", () => {
+    // Plain Cards damage only one Side a Round, so the player starts at 0 HP.
+    const { state } = oneOpponentRun({ playerHp: 0, opponentHp: 1 });
+    const { events } = playRound(state, "paper", "rock");
+
+    expect(ofType(events, "MatchEnded")).toEqual([
+      { type: "MatchEnded", audience: "public", outcome: "draw" },
+    ]);
+  });
+
+  it("ends as a Drawn Match when the Round cap is reached with neither Side KO'd", () => {
+    const { state } = oneOpponentRun({ roundCap: 2 });
+    const r1 = playRound(state, "rock", "rock");
+    expect(ofType(r1.events, "MatchEnded")).toEqual([]);
+
+    const r2 = playRound(r1.state, "rock", "rock");
+    expect(ofType(r2.events, "MatchEnded")).toEqual([
+      { type: "MatchEnded", audience: "public", outcome: "draw" },
+    ]);
+    expect(ofType(r2.events, "CardsDrawn")).toEqual([]);
+  });
+
+  it("lets a KO in the cap's Round decide the winner", () => {
+    const { state } = oneOpponentRun({ roundCap: 1, opponentHp: 1 });
+    const { events } = playRound(state, "paper", "rock");
+
+    expect(ofType(events, "MatchEnded")[0]?.outcome).toBe("player");
+  });
+
+  it("caps a Match at 8 Rounds by default", () => {
+    let { state } = oneOpponentRun({
+      playerDeck: [card("rock"), card("rock"), card("rock")],
+    });
+    const ended: GameEvent[] = [];
+    for (let round = 1; round <= 8; round++) {
+      expect(ended).toEqual([]);
+      const step = playRound(state, "rock", "rock");
+      state = step.state;
+      ended.push(...ofType(step.events, "MatchEnded"));
+    }
+    expect(ended).toEqual([
+      { type: "MatchEnded", audience: "public", outcome: "draw" },
+    ]);
+  });
+
+  it("does not refill after the final Round", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { state: after, events } = playRound(state, "paper", "rock");
+
+    expect(ofType(events, "CardsDrawn")).toEqual([]);
+    for (const side of SIDES)
+      expect(publicView(after).sides[side].handCount).toBe(2);
+  });
+});
+
+describe("the end of a Gauntlet Run", () => {
+  const runEnded = (events: readonly GameEvent[]) =>
+    ofType(events, "RunEnded").map(({ result, opponentIndex }) => ({
+      result,
+      opponentIndex,
+    }));
+
+  it("ends the Run as won when the player wins the last Match", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { state: after, events } = playRound(state, "paper", "rock");
+
+    for (const side of SIDES)
+      expect(ofType(eventsFor(events, side), "RunEnded")).toEqual([
+        {
+          type: "RunEnded",
+          audience: "public",
+          result: "won",
+          opponentIndex: 0,
+          opponentName: "Test Opponent",
+        },
+      ]);
+    expect(publicView(after).phase).toBe("runEnded");
+  });
+
+  it("ends the Run as lost when the player loses the Match", () => {
+    const { state } = oneOpponentRun({ playerHp: 1 });
+    const { events } = playRound(state, "scissors", "rock");
+
+    expect(runEnded(events)).toEqual([{ result: "lost", opponentIndex: 0 }]);
+  });
+
+  it("counts a Drawn Match as a loss", () => {
+    const { state } = oneOpponentRun({ roundCap: 1 });
+    const { events } = playRound(state, "rock", "rock");
+
+    expect(ofType(events, "MatchEnded")[0]?.outcome).toBe("draw");
+    expect(runEnded(events)).toEqual([{ result: "lost", opponentIndex: 0 }]);
+  });
+
+  it("announces the Run's end after the Match's end", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { events } = playRound(state, "paper", "rock");
+
+    expect(events.slice(-2).map((e) => e.type)).toEqual([
+      "MatchEnded",
+      "RunEnded",
+    ]);
+  });
+
+  it("waits on nobody and allows no action once the Run has ended", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { state: after } = playRound(state, "paper", "rock");
+
+    // Both Hands still hold Cards: the Run's end, not an empty Hand, stops play.
+    for (const side of SIDES)
+      expect(privateView(after, side).hand).toHaveLength(2);
+    expect(pendingSides(after)).toEqual([]);
+    for (const side of SIDES) {
+      expect(legalActions(after, side)).toEqual([]);
+      const cardId = privateView(after, side).hand[0]?.id ?? "";
+      expect(() =>
+        applyAction(after, { type: "commit", side, cardId }),
+      ).toThrow(IllegalActionError);
+    }
+  });
+
+  it("keeps the phase at round while the Match goes on", () => {
+    const { state } = oneOpponentRun();
+    const { state: after } = playRound(state, "rock", "rock");
+
+    expect(publicView(state).phase).toBe("round");
+    expect(publicView(after).phase).toBe("round");
   });
 });
