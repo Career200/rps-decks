@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GAUNTLET } from "../content/gauntlet";
 import {
   applyAction,
@@ -10,61 +10,99 @@ import {
   type GameEvent,
 } from "../engine";
 import { playEvent, startPlayback } from "./playback";
-import {
-  act,
-  canAct,
-  isPlaying,
-  newRun,
-  proceed,
-  type RunDriver,
-} from "./runDriver";
+import { canAct, createRunController, isPlaying } from "./runDriver";
+
+type Controller = ReturnType<typeof createRunController>;
 
 /** Commits the first Card in the player's shown Hand. */
-function commitFirst(run: RunDriver) {
-  const card = run.shown.hand[0];
+function commitFirst(c: Controller) {
+  const card = c.get().shown.hand[0];
   if (!card) throw new Error("empty Hand");
-  return act(run, { type: "commit", side: "player", cardId: card.id });
+  c.act({ type: "commit", side: "player", cardId: card.id });
 }
 
-const types = (events: readonly GameEvent[]) => events.map((e) => e.type);
+const count = (events: readonly GameEvent[], t: GameEvent["type"]) =>
+  events.filter((e) => e.type === t).length;
 
+// The Gauntlet's Decks have 5 Cards and Hands hold 3, so the refill after
+// Round 3 starts a Cycle on both Sides, and Rounds 1 and 2 start none.
 describe("playing a step back", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("shows the Opponent's commit before the player acts", () => {
-    const run = newRun(GAUNTLET, 7);
+    const c = createRunController(GAUNTLET, 7);
+    const run = c.get();
     expect(isPlaying(run)).toBe(false);
     expect(canAct(run)).toBe(true);
     expect(run.shown.sides.opponent.committed).toBe(true);
     expect(run.shown).toEqual(privateView(run.state, "player"));
   });
 
-  it("holds right after the reveal, with the Round's Damage dealt", () => {
-    const run = commitFirst(newRun(GAUNTLET, 7));
+  it("plays an ordinary Round straight through, up to the Opponent's next commit", () => {
+    const c = createRunController(GAUNTLET, 7);
+    commitFirst(c);
 
-    expect(isPlaying(run)).toBe(true);
-    expect(canAct(run)).toBe(false);
-    const played = types(run.playerEvents);
-    const last = played.lastIndexOf("RoundRevealed");
-    expect(played.slice(last + 1).every((t) => t === "DamageDealt")).toBe(true);
-    expect(run.shown.sides.opponent.committed).toBe(false);
-    expect(run.shown.hand).toHaveLength(2);
+    const run = c.get();
+    expect(run.countdown).toBeNull();
+    expect(canAct(run)).toBe(true);
+    expect(count(run.playerEvents, "RoundRevealed")).toBe(1);
+    expect(run.shown.sides.opponent.committed).toBe(true);
+    expect(run.shown).toEqual(privateView(run.state, "player"));
   });
 
-  it("moves on only when the player continues, then lets the Opponent commit", () => {
-    const held = commitFirst(newRun(GAUNTLET, 7));
-    const opponentCommitsBefore = held.playerEvents.filter(
-      (e) => e.type === "CardCommitted" && e.side === "opponent",
-    ).length;
+  it("counts down 3-2-1 after a Round whose refill starts a Cycle, then plays the Cycle", () => {
+    const c = createRunController(GAUNTLET, 7);
+    commitFirst(c);
+    commitFirst(c);
+    commitFirst(c);
 
-    const run = proceed(held);
+    const seen = [c.get().countdown];
+    expect(canAct(c.get())).toBe(false);
+    expect(count(c.get().playerEvents, "RoundRevealed")).toBe(3);
+    expect(count(c.get().playerEvents, "CycleStarted")).toBe(0);
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(1000);
+      seen.push(c.get().countdown);
+    }
 
-    expect(isPlaying(run)).toBe(false);
-    expect(canAct(run)).toBe(true);
-    expect(
-      run.playerEvents.filter(
-        (e) => e.type === "CardCommitted" && e.side === "opponent",
-      ).length,
-    ).toBe(opponentCommitsBefore + 1);
-    expect(run.shown).toEqual(privateView(run.state, "player"));
+    expect(seen).toEqual([3, 2, 1, null]);
+    expect(count(c.get().playerEvents, "CycleStarted")).toBe(2);
+    expect(canAct(c.get())).toBe(true);
+    expect(c.get().shown).toEqual(privateView(c.get().state, "player"));
+  });
+
+  it("lets the player skip the countdown", () => {
+    const c = createRunController(GAUNTLET, 7);
+    commitFirst(c);
+    commitFirst(c);
+    commitFirst(c);
+    expect(c.get().countdown).toBe(3);
+
+    c.skip();
+
+    expect(c.get().countdown).toBeNull();
+    expect(count(c.get().playerEvents, "CycleStarted")).toBe(2);
+    expect(canAct(c.get())).toBe(true);
+    vi.advanceTimersByTime(5000);
+    expect(c.get().countdown).toBeNull();
+  });
+
+  it("tells subscribers about every change", () => {
+    const c = createRunController(GAUNTLET, 7);
+    const listener = vi.fn();
+    c.subscribe(listener);
+    commitFirst(c);
+    commitFirst(c);
+    commitFirst(c);
+    vi.advanceTimersByTime(3000);
+
+    // Three commits, then the countdown's 2, 1 and the end of it.
+    expect(listener).toHaveBeenCalledTimes(6);
   });
 });
 

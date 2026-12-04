@@ -18,10 +18,12 @@ import { playEvent, startPlayback, type Playback } from "./playback";
 
 /**
  * Drives a Run for the page, and paces it (ADR 0003). Each step's events for
- * the player are played back one at a time onto the shown view, holding after
- * a Round's reveal until the player continues. Once a step has played out,
- * the shown view is the real one again and the Opponent's Strategy commits.
- * The page reads only `shown` and `playerEvents` (the events played so far).
+ * the player are played back one at a time onto the shown view. When a step
+ * starts a Cycle, playback pauses after the Round's reveal for a 3-2-1
+ * countdown, which the player may skip. Once a step has played out, the
+ * shown view is the real one again and the Opponent's Strategy commits.
+ * The page reads only `shown`, `playerEvents` (the events played so far) and
+ * `countdown`.
  */
 export type RunDriver = {
   readonly seed: number;
@@ -35,8 +37,8 @@ export type RunDriver = {
   /** The player's events of the current step not played yet. */
   readonly queue: readonly GameEvent[];
   readonly playback: Playback;
-  /** Waiting for the player after a reveal. */
-  readonly holding: boolean;
+  /** Seconds left before a Cycle plays out, or null when not counting down. */
+  readonly countdown: number | null;
 };
 
 export function newRun(config: RunConfig, seed: number): RunDriver {
@@ -51,13 +53,13 @@ export function newRun(config: RunConfig, seed: number): RunDriver {
     opponent: randomStrategy(seed ^ 0x5eed),
     queue: [],
     playback: startPlayback(shown, null),
-    holding: false,
+    countdown: null,
   });
 }
 
-/** True while a step is still playing back, including the hold. */
+/** True while a step is still playing back, including a countdown. */
 export const isPlaying = (run: RunDriver) =>
-  run.holding || run.queue.length > 0;
+  run.countdown !== null || run.queue.length > 0;
 
 /** Whether the page may let the player act now. */
 export const canAct = (run: RunDriver) =>
@@ -70,10 +72,17 @@ export function act(run: RunDriver, action: Action): RunDriver {
   return advance(step(run, action, own));
 }
 
-/** Continues after a hold. */
-export function proceed(run: RunDriver): RunDriver {
-  if (!run.holding) return run;
-  return advance({ ...run, holding: false });
+/** One second of the countdown; at the end, the step plays on. */
+export function tick(run: RunDriver): RunDriver {
+  if (run.countdown === null) return run;
+  if (run.countdown > 1) return { ...run, countdown: run.countdown - 1 };
+  return skip(run);
+}
+
+/** Ends the countdown now and plays the step on. */
+export function skip(run: RunDriver): RunDriver {
+  if (run.countdown === null) return run;
+  return advance({ ...run, countdown: null });
 }
 
 function step(run: RunDriver, action: Action, own: Card | null): RunDriver {
@@ -87,18 +96,25 @@ function step(run: RunDriver, action: Action, own: Card | null): RunDriver {
   };
 }
 
-const holdsAfter = (e: GameEvent, next: GameEvent | undefined) =>
-  (e.type === "RoundRevealed" || e.type === "DamageDealt") &&
-  next?.type !== "DamageDealt";
+const COUNTDOWN = 3;
 
 /**
- * Plays queued events until a hold or the end of the queue. At the end the
- * real view comes back, and the Opponent commits if it is pending.
+ * Whether to count down after playing `e`: it ends a Round's reveal (with its
+ * Damage), and the rest of the step starts a Cycle on either Side.
+ */
+const countsDownAfter = (e: GameEvent, rest: readonly GameEvent[]) =>
+  (e.type === "RoundRevealed" || e.type === "DamageDealt") &&
+  rest[0]?.type !== "DamageDealt" &&
+  rest.some((x) => x.type === "CycleStarted");
+
+/**
+ * Plays queued events until a countdown or the end of the queue. At the end
+ * the real view comes back, and the Opponent commits if it is pending.
  */
 function advance(run: RunDriver): RunDriver {
   let r = run;
   for (;;) {
-    if (r.holding) return r;
+    if (r.countdown !== null) return r;
     const [e, ...rest] = r.queue;
     if (e) {
       const playback = playEvent(r.playback, e);
@@ -108,7 +124,7 @@ function advance(run: RunDriver): RunDriver {
         playback,
         shown: playback.view,
         playerEvents: [...r.playerEvents, e],
-        holding: holdsAfter(e, rest[0]),
+        countdown: countsDownAfter(e, rest) ? COUNTDOWN : null,
       };
       continue;
     }
@@ -119,6 +135,38 @@ function advance(run: RunDriver): RunDriver {
     r = step(r, r.opponent.commit(view, r.opponentEvents), null);
   }
 }
+
+/**
+ * Holds a RunDriver for the page and runs its countdown on a timer, one tick
+ * a second. Subscribers hear about every change (for useSyncExternalStore).
+ */
+export function createRunController(config: RunConfig, seed: number) {
+  let run = newRun(config, seed);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const listeners = new Set<() => void>();
+
+  const set = (next: RunDriver) => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    run = next;
+    if (run.countdown !== null) timer = setTimeout(() => set(tick(run)), 1000);
+    for (const l of listeners) l();
+  };
+
+  return {
+    get: () => run,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    act: (action: Action) => set(act(run, action)),
+    skip: () => set(skip(run)),
+    /** Starts a new Run on `newSeed`. */
+    restart: (newSeed: number) => set(newRun(config, newSeed)),
+  };
+}
+
+export type RunController = ReturnType<typeof createRunController>;
 
 /**
  * The seed named by a `?seed=N` query string, or null when it is missing or

@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -14,14 +15,7 @@ import {
   type Side,
   type SidePublicView,
 } from "../engine";
-import {
-  act,
-  canAct,
-  newRun,
-  proceed,
-  seedFromQuery,
-  type RunDriver,
-} from "./runDriver";
+import { canAct, createRunController, seedFromQuery } from "./runDriver";
 
 const THROW_LABEL = { rock: "Rock", paper: "Paper", scissors: "Scissors" };
 
@@ -271,27 +265,51 @@ const OUTCOME_SHORT = {
 };
 
 const ghost: CSSProperties = { opacity: 0.3 };
-const cycleLine = "3px solid #b36b00";
-const noLine = "3px solid transparent";
+const cycleColor = "#b36b00";
+
+/** One Round's column: the Opponent's Card on top, the player's below. */
+function RoundColumn({
+  r,
+  ghostUpTo,
+}: {
+  r: Reveal;
+  ghostUpTo: Record<Side, number>;
+}) {
+  const face = (side: Side) => (
+    <div style={r.round <= ghostUpTo[side] ? ghost : undefined}>
+      <CardFace card={r.cards[side]} />
+    </div>
+  );
+  return (
+    <div style={column}>
+      {face("opponent")}
+      <span style={{ fontSize: "0.8rem" }}>
+        R{r.round} {OUTCOME_SHORT[r.outcome]}
+      </span>
+      {face("player")}
+    </div>
+  );
+}
 
 /**
- * The middle field: one column per Round of this Match, the Opponent's Card on
- * top and the player's below, with the outcome as a small marker between.
- * Cards from before a Side's latest Cycle are faded (ghosts): they are back in
- * its Draw pile or Hand. A line in a Side's row marks where it cycled. The
- * field scrolls sideways and keeps the newest Round in view.
+ * The middle field, newest first from left to right: this Round's pair, fixed
+ * in place; a divider; the Rounds of the Cycle in progress in full colour
+ * (the Spent piles); then each earlier Cycle in a box, its Cards faded as
+ * ghosts because they are back in the Draw pile or Hand. Everything right of
+ * the divider scrolls sideways.
  */
 function RoundField({
   events,
   current,
-  held,
 }: {
   /** The events of this Match played so far. */
   events: readonly GameEvent[];
-  /** This Round's column, if one is being played. */
-  current: { round: number; opponentCommitted: boolean } | null;
-  /** Highlight the newest Round: it was just revealed. */
-  held: boolean;
+  /** This Round's pair, if one is being played. */
+  current: {
+    round: number;
+    opponentCommitted: boolean;
+    countdown: number | null;
+  } | null;
 }) {
   const reveals: Reveal[] = [];
   const cycledAfter: Record<Side, number[]> = { player: [], opponent: [] };
@@ -300,84 +318,106 @@ function RoundField({
     if (e.type === "CycleStarted")
       cycledAfter[e.side].push(reveals.at(-1)?.round ?? 0);
   }
-  const ghostUpTo = (side: Side) => Math.max(0, ...cycledAfter[side]);
+  const ghostUpTo = {
+    player: Math.max(0, ...cycledAfter.player),
+    opponent: Math.max(0, ...cycledAfter.opponent),
+  };
+
+  // One box per Cycle, shared by both Sides: while both Decks have 5 Cards,
+  // both Sides cycle in the same Round. Once Deck sizes differ, the Sides
+  // cycle apart and this layout needs revisiting (prototype 0002).
+  const boundaries = [
+    ...new Set([...cycledAfter.player, ...cycledAfter.opponent]),
+  ].sort((x, y) => x - y);
+  const cycles: Reveal[][] = [[]];
+  let next = 0;
+  for (const r of reveals) {
+    while (next < boundaries.length && r.round > (boundaries[next] ?? 0)) {
+      cycles.push([]);
+      next++;
+    }
+    cycles.at(-1)?.push(r);
+  }
+  while (next++ < boundaries.length) cycles.push([]);
+  const inProgress = cycles.pop() ?? [];
+  const earlier = cycles.filter((c) => c.length > 0);
 
   const scroller = useRef<HTMLDivElement>(null);
-  const columns = reveals.length + (current ? 1 : 0);
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [columns]);
-
-  /** A cell of `side`'s row in the column of Round `round`. */
-  const cell = (side: Side, round: number, content: ReactNode) => (
-    <div
-      style={{
-        borderLeft: cycledAfter[side].includes(round - 1) ? cycleLine : noLine,
-        paddingLeft: "0.4rem",
-      }}
-      title={
-        cycledAfter[side].includes(round - 1)
-          ? "A Cycle happened here"
-          : undefined
-      }
-    >
-      {content}
-    </div>
-  );
-  const played = (r: Reveal, side: Side) =>
-    cell(
-      side,
-      r.round,
-      <div style={r.round <= ghostUpTo(side) ? ghost : undefined}>
-        <CardFace card={r.cards[side]} />
-      </div>,
-    );
+    // The newest Round is on the left: keep the field scrolled there.
+    if (scroller.current) scroller.current.scrollLeft = 0;
+  }, [reveals.length]);
 
   return (
-    <div
-      ref={scroller}
-      aria-label="Rounds this Match"
-      // Always scroll, so the scrollbar appearing never changes the height.
-      style={{ overflowX: "scroll", paddingBottom: "0.25rem" }}
-    >
-      <div style={{ display: "flex", gap: "0.25rem", width: "max-content" }}>
-        {reveals.map((r, i) => {
-          const newest = held && i === reveals.length - 1;
-          return (
+    <div style={{ display: "flex", alignItems: "stretch" }}>
+      {current && (
+        <>
+          <div style={column} aria-label="This Round">
+            {current.countdown === null && current.opponentCommitted ? (
+              <CardBack />
+            ) : (
+              <CardSlot label="" />
+            )}
+            <span style={{ fontSize: "0.8rem" }}>
+              <strong>
+                {current.countdown === null
+                  ? `R${current.round}`
+                  : `Cycle in ${current.countdown}`}
+              </strong>
+            </span>
+            <CardSlot label={current.countdown === null ? "Your pick" : ""} />
+          </div>
+          <div
+            title="The current Cycle starts here"
+            style={{
+              width: 3,
+              background: cycleColor,
+              margin: "0 0.5rem",
+              flexShrink: 0,
+            }}
+          />
+        </>
+      )}
+      <div
+        ref={scroller}
+        aria-label="Rounds this Match"
+        // Always scroll, so the scrollbar appearing never changes the height.
+        style={{
+          overflowX: "scroll",
+          flex: 1,
+          minWidth: 0,
+          paddingBottom: "0.25rem",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            gap: "0.4rem",
+            width: "max-content",
+            alignItems: "flex-start",
+          }}
+        >
+          {[...inProgress].reverse().map((r) => (
+            <RoundColumn key={r.round} r={r} ghostUpTo={ghostUpTo} />
+          ))}
+          {[...earlier].reverse().map((cycle) => (
             <div
-              key={r.round}
+              key={cycle[0]?.round}
+              title="An earlier Cycle"
               style={{
-                ...column,
-                outline: newest ? "2px solid #333" : undefined,
+                display: "flex",
+                gap: "0.4rem",
+                border: "1px solid #666",
+                borderRadius: 4,
                 padding: "0.2rem",
               }}
             >
-              {played(r, "opponent")}
-              <span style={{ fontSize: "0.8rem" }}>
-                R{r.round} {OUTCOME_SHORT[r.outcome]}
-              </span>
-              {played(r, "player")}
+              {[...cycle].reverse().map((r) => (
+                <RoundColumn key={r.round} r={r} ghostUpTo={ghostUpTo} />
+              ))}
             </div>
-          );
-        })}
-        {current && (
-          <div style={{ ...column, padding: "0.2rem" }} aria-label="This Round">
-            {cell(
-              "opponent",
-              current.round,
-              current.opponentCommitted ? (
-                <CardBack />
-              ) : (
-                <CardSlot label="Opponent" />
-              ),
-            )}
-            <span style={{ fontSize: "0.8rem" }}>
-              <strong>R{current.round}</strong>
-            </span>
-            {cell("player", current.round, <CardSlot label="Your pick" />)}
-          </div>
-        )}
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -426,9 +466,10 @@ async function copyLink(link: string): Promise<boolean> {
 }
 
 export function App() {
-  const [run, setRun] = useState<RunDriver>(() =>
-    newRun(GAUNTLET, initialSeed()),
+  const [controller] = useState(() =>
+    createRunController(GAUNTLET, initialSeed()),
   );
+  const run = useSyncExternalStore(controller.subscribe, controller.get);
   const [copied, setCopied] = useState(false);
   // The end-of-Match screen shows until the player moves on to the Run's end.
   const [matchEndSeen, setMatchEndSeen] = useState(false);
@@ -437,13 +478,14 @@ export function App() {
     const t = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(t);
   }, [copied]);
-  // Held after a reveal: any key or click moves on (ADR 0003).
+  // Counting down before a Cycle: any key or click skips it (ADR 0003).
+  const counting = run.countdown !== null;
   useEffect(() => {
-    if (!run.holding) return;
-    const onKey = () => setRun((r) => proceed(r));
+    if (!counting) return;
+    const onKey = () => controller.skip();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [run.holding]);
+  }, [counting, controller]);
   const view = run.shown;
   const { player, opponent } = view.sides;
   const matchEvents = eventsThisMatch(run.playerEvents);
@@ -471,14 +513,17 @@ export function App() {
   function startNewRun() {
     const seed = randomSeed();
     showSeedInUrl(seed);
-    setRun(newRun(GAUNTLET, seed));
+    controller.restart(seed);
     setMatchEndSeen(false);
   }
 
   return (
     <main
-      onClick={() => {
-        if (run.holding) setRun(proceed(run));
+      onClick={(e) => {
+        // Clicks on controls such as "Copy link" don't skip the countdown.
+        const target = e.target as HTMLElement;
+        if (counting && !target.closest("button, a, input, select, textarea"))
+          controller.skip();
       }}
       style={{
         fontFamily: "system-ui, sans-serif",
@@ -525,7 +570,7 @@ export function App() {
               Final Round {reveal.round}: {outcomeText}
             </span>
           )}
-          <RoundField events={matchEvents} current={null} held={false} />
+          <RoundField events={matchEvents} current={null} />
           <button
             type="button"
             style={{ alignSelf: "flex-start" }}
@@ -555,27 +600,21 @@ export function App() {
         <section style={band} aria-label="Middle field">
           <RoundField
             events={matchEvents}
-            held={run.holding}
-            current={
-              run.holding
-                ? null
-                : {
-                    round: view.round,
-                    opponentCommitted: opponent.committed,
-                  }
-            }
+            current={{
+              round: view.round,
+              opponentCommitted: opponent.committed,
+              countdown: run.countdown,
+            }}
           />
           <div role="status" style={{ minHeight: "1.5em" }}>
-            {run.holding ? (
-              <>
-                <strong>
-                  Round {reveal?.round}: {outcomeText}.
-                </strong>{" "}
-                Click or press any key to continue.
-              </>
-            ) : (
-              `Round ${view.round}: pick a Card to commit.`
+            {reveal && (
+              <strong>
+                Round {reveal.round}: {outcomeText}.{" "}
+              </strong>
             )}
+            {counting
+              ? `New Cycle in ${run.countdown}… (click or press a key to skip)`
+              : `Round ${view.round}: pick a Card to commit.`}
           </div>
         </section>
       )}
@@ -592,13 +631,11 @@ export function App() {
             card={card}
             {...(playerCanAct && {
               onClick: () =>
-                setRun(
-                  act(run, {
-                    type: "commit",
-                    side: "player",
-                    cardId: card.id,
-                  }),
-                ),
+                controller.act({
+                  type: "commit",
+                  side: "player",
+                  cardId: card.id,
+                }),
             })}
           />
         ))}

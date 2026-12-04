@@ -53,8 +53,16 @@ The rules of the current plan (issue #15), unchanged: 5-Card Decks, a Hand of 3 
 
 ## Lessons
 
-1. **Variant C, with changes** (decided by the user): the middle field scrolls sideways inside itself instead of wrapping, and keeps the newest Round in view. Cards from before a Side's Cycle stay as faded ghosts instead of empty slots. A divider in that Side's row marks each of its Cycles, and the Sides cycle independently. The zones lose the Spent pile, and the separate Round history strip goes. Sure.
-2. **A hold after each reveal**: the page waits after a Round is revealed until the player clicks or presses a key, and only then plays the end of the Round, the Cycle and the refill. That way the Round that triggers a Cycle is always seen. It is built in the page as event playback, with no engine change (ADR 0003). Sure.
+1. **Variant C, with changes** (decided by the user). The zones lose the Spent pile, and the separate Round history strip goes. Sure. After a second pass, the field reads newest first, from left to right:
+   - the current Round's pair (the Opponent's commit face down, "Your pick"), fixed on the left;
+   - a divider line for the current Cycle;
+   - the Rounds of the Cycle in progress, newest first, in full colour: these are the Spent piles;
+   - the earlier Cycles, each in a box, newest first, with their Cards faded as ghosts.
+
+   Everything right of the divider scrolls sideways. A first pass had the field oldest first, with a divider in each Side's row; the second pass replaced it.
+
+2. **A box per Cycle is shared by both Sides**, around both Cards of each Round, because both Sides cycle in the same Round while both Decks have 5 Cards. Once Deck sizes differ, the Sides cycle apart and **this layout will be revisited**.
+3. **A countdown before a Cycle** (decided by the user): ordinary Rounds play straight through. When a Round's step starts a Cycle on either Side, a 3-2-1 countdown shows after the reveal, so the Round that triggers the Cycle is seen. Then the Cycle and refill play out by themselves; a click or a key skips the countdown. It replaces a first pass that held after every Round until the player clicked. Built in the page as event playback, with no engine change (ADR 0003). Sure.
 
 ## Open questions
 
