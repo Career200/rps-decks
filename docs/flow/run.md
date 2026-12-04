@@ -27,7 +27,8 @@ apply action(action)
 public view
   each Side: Deck (every Card, in Deck order: nothing about the shuffle),
              HP, starting HP, Hand count, Draw pile count,
-             Spent pile (play order), committed yes/no
+             Spent pile (play order, and grouped by Throw),
+             committed yes/no
   Round, Lineup position and length, Opponent's name
 
 private view(Side) = public view + Side's Hand + Side's committed Card

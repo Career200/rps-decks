@@ -592,4 +592,28 @@ describe("counting information", () => {
     expect(decks(seed2)).toEqual(decks(seed1));
     expect(decks(later)).toEqual(decks(seed1));
   });
+
+  it("groups each Spent pile by Throw, in play order within a Throw, in both views", () => {
+    const r1 = playRound(oneOpponentRun(fiveCards).state, "paper", "rock");
+    const r2 = playRound(r1.state, "rock", "rock");
+    const [first, second] = ofType(
+      [...r1.events, ...r2.events],
+      "RoundRevealed",
+    ).map((r) => r.cards);
+    if (!first || !second) throw new Error("expected two reveals");
+
+    for (const viewer of SIDES) {
+      const { sides } = privateView(r2.state, viewer);
+      expect(sides.player.spentByThrow).toEqual({
+        rock: [second.player],
+        paper: [first.player],
+        scissors: [],
+      });
+      expect(sides.opponent.spentByThrow).toEqual({
+        rock: [first.opponent, second.opponent],
+        paper: [],
+        scissors: [],
+      });
+    }
+  });
 });

@@ -8,13 +8,16 @@ import { commit, startMatch, type MatchState, type StepContext } from "./match";
 import { seedRng, type Rng } from "./rng";
 import {
   SIDES,
+  THROWS,
   type Action,
+  type Card,
   type CardSpec,
   type GameEvent,
   type PrivateView,
   type PublicView,
   type RunConfig,
   type Side,
+  type Throw,
 } from "./types";
 
 /** Opaque to readers: use the views. */
@@ -120,6 +123,15 @@ export function eventsFor(
   );
 }
 
+/** Copies of `cards` grouped by Throw, keeping their order within a Throw. */
+const byThrow = (cards: readonly Card[]) =>
+  Object.fromEntries(
+    THROWS.map((t) => [
+      t,
+      cards.filter((c) => c.throw === t).map((c) => ({ ...c })),
+    ]),
+  ) as Record<Throw, Card[]>;
+
 export function publicView(state: GameState): PublicView {
   const { match } = state;
   const sides = {} as Record<Side, PublicView["sides"][Side]>;
@@ -132,6 +144,7 @@ export function publicView(state: GameState): PublicView {
       handCount: s.hand.length,
       drawPileCount: s.drawPile.length,
       spentPile: s.spentPile.map((c) => ({ ...c })),
+      spentByThrow: byThrow(s.spentPile),
       committed: s.committed !== null,
     };
   }
