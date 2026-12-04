@@ -4,6 +4,7 @@ export type Side = "player" | "opponent";
 export const SIDES: readonly Side[] = ["player", "opponent"];
 
 export type Throw = "rock" | "paper" | "scissors";
+export const THROWS: readonly Throw[] = ["rock", "paper", "scissors"];
 
 /** A Card as written in config: a Throw with Damage. */
 export type CardSpec = { readonly throw: Throw; readonly damage: number };
@@ -50,6 +51,8 @@ export type GameEvent =
       readonly audience: "public";
       readonly opponentIndex: number;
       readonly opponentName: string;
+      /** Both whole Decks, in Deck order, as Throw and Damage only. */
+      readonly decks: Readonly<Record<Side, readonly CardSpec[]>>;
       readonly startingHp: Readonly<Record<Side, number>>;
     }
   | {
@@ -106,6 +109,12 @@ export type GameEvent =
     };
 
 export type SidePublicView = {
+  /**
+   * The whole Deck, in Deck order: it says nothing about the shuffle. Throw
+   * and Damage only: no Card ids, so it can't name a Card in the Hand or the
+   * Draw pile.
+   */
+  readonly deck: readonly CardSpec[];
   readonly hp: number;
   readonly startingHp: number;
   readonly handCount: number;
@@ -113,6 +122,8 @@ export type SidePublicView = {
   readonly drawPileCount: number;
   /** Played Cards, in play order. Public: every one was revealed. */
   readonly spentPile: readonly Card[];
+  /** The same Spent pile grouped by Throw, in play order within a Throw. */
+  readonly spentByThrow: Readonly<Record<Throw, readonly Card[]>>;
   readonly committed: boolean;
 };
 

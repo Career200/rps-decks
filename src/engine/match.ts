@@ -18,6 +18,8 @@ import {
 export type MatchSideSetup = { deck: readonly Card[]; hp: number };
 
 export type MatchSideState = {
+  /** The whole Deck, in Deck order. Public: both Decks are open. */
+  deck: Card[];
   hp: number;
   startingHp: number;
   drawPile: Card[];
@@ -65,6 +67,7 @@ export function startMatch(
     const [drawPile, rng] = shuffle(ctx.rng, deck);
     ctx.rng = rng;
     sides[side] = {
+      deck: deck.map(snap),
       hp,
       startingHp: hp,
       drawPile,

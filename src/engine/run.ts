@@ -8,7 +8,9 @@ import { commit, startMatch, type MatchState, type StepContext } from "./match";
 import { seedRng, type Rng } from "./rng";
 import {
   SIDES,
+  THROWS,
   type Action,
+  type Card,
   type CardSpec,
   type GameEvent,
   type MatchOutcome,
@@ -18,6 +20,7 @@ import {
   type RunConfig,
   type RunResult,
   type Side,
+  type Throw,
 } from "./types";
 
 /** Opaque to readers: use the views. */
@@ -34,6 +37,12 @@ export type StepResult = {
   readonly events: readonly GameEvent[];
 };
 
+/** A Card as Throw and Damage only, for the public Deck: no id. */
+const specOf = (c: CardSpec): CardSpec => ({
+  throw: c.throw,
+  damage: c.damage,
+});
+
 const withIds = (side: Side, deck: readonly CardSpec[]) =>
   deck.map((c, i) => ({
     id: `${side}-${i}`,
@@ -47,21 +56,26 @@ export function createRun(config: RunConfig, seed: number): StepResult {
   const opponent = config.lineup[0];
   if (!opponent) throw new Error("createRun: the Lineup is empty");
   const ctx: StepContext = { rng: seedRng(seed), events: [] };
+  const decks = {
+    player: withIds("player", config.starter.deck),
+    opponent: withIds("opponent", opponent.deck),
+  };
   ctx.events.push({
     type: "MatchStarted",
     audience: "public",
     opponentIndex: 0,
     opponentName: opponent.name,
+    decks: {
+      player: decks.player.map(specOf),
+      opponent: decks.opponent.map(specOf),
+    },
     startingHp: { player: config.starter.hp, opponent: opponent.hp },
   });
   const match = startMatch(
     ctx,
     {
-      player: {
-        deck: withIds("player", config.starter.deck),
-        hp: config.starter.hp,
-      },
-      opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
+      player: { deck: decks.player, hp: config.starter.hp },
+      opponent: { deck: decks.opponent, hp: opponent.hp },
     },
     config.roundCap ?? DEFAULT_ROUND_CAP,
   );
@@ -154,17 +168,28 @@ export function eventsFor(
   );
 }
 
+/** Copies of `cards` grouped by Throw, keeping their order within a Throw. */
+const byThrow = (cards: readonly Card[]) =>
+  Object.fromEntries(
+    THROWS.map((t) => [
+      t,
+      cards.filter((c) => c.throw === t).map((c) => ({ ...c })),
+    ]),
+  ) as Record<Throw, Card[]>;
+
 export function publicView(state: GameState): PublicView {
   const { match } = state;
   const sides = {} as Record<Side, PublicView["sides"][Side]>;
   for (const side of SIDES) {
     const s = match.sides[side];
     sides[side] = {
+      deck: s.deck.map(specOf),
       hp: s.hp,
       startingHp: s.startingHp,
       handCount: s.hand.length,
       drawPileCount: s.drawPile.length,
       spentPile: s.spentPile.map((c) => ({ ...c })),
+      spentByThrow: byThrow(s.spentPile),
       committed: s.committed !== null,
     };
   }
