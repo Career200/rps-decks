@@ -30,6 +30,8 @@ export type MatchSideState = {
 export type MatchState = {
   /** 1-based number of the Round being played. */
   round: number;
+  /** The last Round: a Match still going after it is a Drawn Match. */
+  roundCap: number;
   sides: Record<Side, MatchSideState>;
   /** Set once the Match has ended. */
   outcome: MatchOutcome | null;
@@ -53,6 +55,7 @@ const HAND_SIZE = 3;
 export function startMatch(
   ctx: StepContext,
   setup: Record<Side, MatchSideSetup>,
+  roundCap: number,
 ): MatchState {
   const sides = {} as Record<Side, MatchSideState>;
   for (const side of SIDES) {
@@ -68,7 +71,7 @@ export function startMatch(
       committed: null,
     };
   }
-  const match: MatchState = { round: 1, sides, outcome: null };
+  const match: MatchState = { round: 1, roundCap, sides, outcome: null };
   for (const side of SIDES) draw(ctx, match, side, HAND_SIZE);
   return match;
 }
@@ -185,18 +188,28 @@ function reveal(ctx: StepContext, match: MatchState) {
 }
 
 /**
- * The end of a Round, after the reveal: ends the Match if a Side is KO'd,
- * otherwise moves on to the next Round and refills both Hands.
+ * The end of a Round, after the reveal: ends the Match on a KO or at the
+ * Round cap, otherwise moves on to the next Round and refills both Hands.
  */
 function endRound(ctx: StepContext, match: MatchState) {
-  const koed = SIDES.filter((side) => match.sides[side].hp <= 0);
-  const [loser] = koed;
-  if (loser) {
-    const outcome: MatchOutcome = koed.length > 1 ? "draw" : other(loser);
+  const outcome = matchOutcome(match);
+  if (outcome) {
     match.outcome = outcome;
     ctx.events.push({ type: "MatchEnded", audience: "public", outcome });
     return;
   }
   match.round += 1;
   for (const side of SIDES) refill(ctx, match, side);
+}
+
+/**
+ * How the Match ends after this Round, or null if it goes on. A KO always
+ * decides it; the Round cap only ever makes a Drawn Match.
+ */
+function matchOutcome(match: MatchState): MatchOutcome | null {
+  const koed = SIDES.filter((side) => match.sides[side].hp <= 0);
+  const [loser] = koed;
+  if (loser) return koed.length > 1 ? "draw" : other(loser);
+  if (match.round >= match.roundCap) return "draw";
+  return null;
 }

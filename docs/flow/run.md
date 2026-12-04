@@ -41,10 +41,11 @@ never seen by the other Side: Hand, committed Card before the reveal,
 The only Run mode so far.
 
 ```text
-create Run(config: Starter Deck + HP, Lineup of Authored Opponents; seed)
+create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
+           Round cap (default 8); seed)
   RNG = seed                             # seed + actions replay the Run exactly
   Card ids: "<Side>-<index in its Deck>"
   Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
   emit MatchStarted {Opponent index, name, both starting HPs}   → public
-  start Match(player: Starter Deck + HP, Opponent: its Deck + HP)
+  start Match(player: Starter Deck + HP, Opponent: its Deck + HP; Round cap)
 ```

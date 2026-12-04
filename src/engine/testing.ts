@@ -12,18 +12,21 @@ export function oneOpponentRun({
   opponentDeck = [card("rock"), card("rock"), card("rock")],
   playerHp = 10,
   opponentHp = 8,
+  roundCap,
   seed = 1,
 }: {
   playerDeck?: CardSpec[];
   opponentDeck?: CardSpec[];
   playerHp?: number;
   opponentHp?: number;
+  roundCap?: number;
   seed?: number;
 } = {}) {
   return createRun(
     {
       starter: { deck: playerDeck, hp: playerHp },
       lineup: [{ name: "Test Opponent", deck: opponentDeck, hp: opponentHp }],
+      ...(roundCap === undefined ? {} : { roundCap }),
     },
     seed,
   );

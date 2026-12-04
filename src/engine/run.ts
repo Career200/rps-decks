@@ -37,6 +37,8 @@ const withIds = (side: Side, deck: readonly CardSpec[]) =>
     damage: c.damage,
   }));
 
+const DEFAULT_ROUND_CAP = 8;
+
 export function createRun(config: RunConfig, seed: number): StepResult {
   const opponent = config.lineup[0];
   if (!opponent) throw new Error("createRun: the Lineup is empty");
@@ -48,13 +50,17 @@ export function createRun(config: RunConfig, seed: number): StepResult {
     opponentName: opponent.name,
     startingHp: { player: config.starter.hp, opponent: opponent.hp },
   });
-  const match = startMatch(ctx, {
-    player: {
-      deck: withIds("player", config.starter.deck),
-      hp: config.starter.hp,
+  const match = startMatch(
+    ctx,
+    {
+      player: {
+        deck: withIds("player", config.starter.deck),
+        hp: config.starter.hp,
+      },
+      opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
     },
-    opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
-  });
+    config.roundCap ?? DEFAULT_ROUND_CAP,
+  );
   // Keep our own copy: freezing the state must not freeze the caller's config.
   const state: GameState = {
     rng: ctx.rng,

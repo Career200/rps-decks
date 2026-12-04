@@ -7,7 +7,7 @@ Terms are from `GLOSSARY.md`. `→ public` events go to both Sides; `→ Side` e
 ## Start
 
 ```text
-start Match(each Side: Deck, starting HP)
+start Match(each Side: Deck, starting HP; Round cap)
   for each Side
     HP = starting HP
     Draw pile = shuffle(Deck)
@@ -45,6 +45,8 @@ A separate step after the reveal, so that later timing points can sit between th
 end of Round
   if a Side is at 0 HP or below (KO'd)
     one Side KO'd: it loses; both KO'd: Drawn Match
+  else if Round = Round cap: Drawn Match # the cap never decides a winner
+  if the Match ended
     emit MatchEnded {winner, or draw}    → public
     stop: no refill after the final Round
   Round += 1
