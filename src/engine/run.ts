@@ -129,6 +129,8 @@ export function publicView(state: GameState): PublicView {
       hp: s.hp,
       startingHp: s.startingHp,
       handCount: s.hand.length,
+      drawPileCount: s.drawPile.length,
+      spentPile: s.spentPile.map((c) => ({ ...c })),
       committed: s.committed !== null,
     };
   }

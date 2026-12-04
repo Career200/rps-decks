@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { GAUNTLET } from "../content/gauntlet";
-import { privateView, type Card, type GameEvent } from "../engine";
+import { privateView, type Card, type GameEvent, type Side } from "../engine";
 import { act, newRun, seedFromQuery, type RunDriver } from "./runDriver";
 
 const THROW_LABEL = { rock: "Rock", paper: "Paper", scissors: "Scissors" };
@@ -57,12 +57,93 @@ function CardBack() {
   );
 }
 
-function lastReveal(events: readonly GameEvent[]) {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
-    if (e?.type === "RoundRevealed") return e;
-  }
-  return undefined;
+const smallCard: CSSProperties = {
+  ...cardBox,
+  width: "auto",
+  height: "auto",
+  padding: "0.1rem 0.3rem",
+  fontSize: "0.8rem",
+};
+
+/** A Card in a pile or the Round strip: just its Throw and Damage. */
+function MiniCard({ card }: { card: Card }) {
+  return (
+    <span style={smallCard}>
+      {THROW_LABEL[card.throw]} {card.damage}
+    </span>
+  );
+}
+
+function SpentPile({ cards }: { cards: readonly Card[] }) {
+  return (
+    <div style={{ ...row, flexWrap: "wrap" }}>
+      <span>Spent pile:</span>
+      {cards.length === 0 ? (
+        <em>empty</em>
+      ) : (
+        cards.map((c) => <MiniCard key={c.id} card={c} />)
+      )}
+    </div>
+  );
+}
+
+type Reveal = Extract<GameEvent, { type: "RoundRevealed" }>;
+
+/** Index of the last event of type `t`, or -1. */
+function lastIndexOf(events: readonly GameEvent[], t: GameEvent["type"]) {
+  for (let i = events.length - 1; i >= 0; i--)
+    if (events[i]?.type === t) return i;
+  return -1;
+}
+
+/** The events since the current Match started. */
+function eventsThisMatch(events: readonly GameEvent[]) {
+  const start = lastIndexOf(events, "MatchStarted");
+  return events.slice(start + 1);
+}
+
+/** The Sides whose Cycle started after the last reveal, in event order. */
+function cyclesSinceReveal(events: readonly GameEvent[]): Side[] {
+  const last = lastIndexOf(events, "RoundRevealed");
+  return events
+    .slice(last + 1)
+    .flatMap((e) => (e.type === "CycleStarted" ? [e.side] : []));
+}
+
+const OUTCOME_SHORT = {
+  player: "You win",
+  opponent: "Opponent wins",
+  tie: "Tie",
+};
+
+function RoundStrip({ reveals }: { reveals: readonly Reveal[] }) {
+  if (reveals.length === 0) return null;
+  return (
+    <ol
+      aria-label="Rounds this Match"
+      style={{
+        ...row,
+        flexWrap: "wrap",
+        listStyle: "none",
+        padding: 0,
+        margin: 0,
+      }}
+    >
+      {reveals.map((r) => (
+        <li
+          key={r.round}
+          style={{
+            border: "1px solid #ccc",
+            padding: "0.25rem",
+            fontSize: "0.8rem",
+          }}
+        >
+          R{r.round}: <MiniCard card={r.cards.player} /> vs{" "}
+          <MiniCard card={r.cards.opponent} /> {OUTCOME_SHORT[r.outcome]}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
@@ -114,11 +195,12 @@ export function App() {
   }, [copied]);
   const view = privateView(run.state, "player");
   const { player, opponent } = view.sides;
-  const reveal = lastReveal(run.playerEvents);
-  // A Round needs a Card from each Side.
-  const roundPlayable =
-    (view.hand.length > 0 || view.committedCard !== null) &&
-    (opponent.handCount > 0 || opponent.committed);
+  const matchEvents = eventsThisMatch(run.playerEvents);
+  const reveals = matchEvents.filter(
+    (e): e is Reveal => e.type === "RoundRevealed",
+  );
+  const reveal = reveals.at(-1);
+  const cyclingSides = cyclesSinceReveal(matchEvents);
   const outcomeText = !reveal
     ? null
     : reveal.outcome === "tie"
@@ -166,6 +248,8 @@ export function App() {
             <CardBack key={i} />
           ))}
         </div>
+        <span>Draw pile: {opponent.drawPileCount}</span>
+        <SpentPile cards={opponent.spentPile} />
       </section>
 
       <section style={band} aria-label="Clash">
@@ -184,11 +268,14 @@ export function App() {
         ) : (
           <span>Round {view.round}: pick a Card to commit.</span>
         )}
-        {roundPlayable ? (
-          reveal && <span>Next: Round {view.round}</span>
-        ) : (
-          <span>No more Rounds: a Hand is empty.</span>
-        )}
+        {cyclingSides.map((side) => (
+          <strong key={side} role="status">
+            {side === "player" ? "Your" : `${view.lineup.opponentName}'s`} Spent
+            pile was shuffled into the Draw pile: a new Cycle starts.
+          </strong>
+        ))}
+        {reveal && <span>Next: Round {view.round}</span>}
+        <RoundStrip reveals={reveals} />
       </section>
 
       <section style={band} aria-label="Player zone">
@@ -209,6 +296,8 @@ export function App() {
             />
           ))}
         </div>
+        <span>Draw pile: {player.drawPileCount}</span>
+        <SpentPile cards={player.spentPile} />
         <div style={row}>
           <strong>You</strong>
           <span>
