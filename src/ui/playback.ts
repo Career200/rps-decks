@@ -28,8 +28,8 @@ export function startPlayback(
   return { view, ownCommit, roundEnding: false };
 }
 
-export function playEvent(p: Playback, e: GameEvent): Playback {
-  let roundEnding = p.roundEnding;
+export function playEvent(playback: Playback, e: GameEvent): Playback {
+  let roundEnding = playback.roundEnding;
   // The engine names no event for "Round += 1": the next Round shows with
   // the first draw or Cycle of the refill after a reveal.
   const nextRound = (d: Draft<PrivateView>) => {
@@ -37,7 +37,7 @@ export function playEvent(p: Playback, e: GameEvent): Playback {
     d.round += 1;
     roundEnding = false;
   };
-  const view = produce(p.view, (d) => {
+  const view = produce(playback.view, (d) => {
     switch (e.type) {
       case "MatchStarted":
         d.phase = "round";
@@ -80,10 +80,10 @@ export function playEvent(p: Playback, e: GameEvent): Playback {
         const s = d.sides[e.side];
         s.committed = true;
         s.handCount -= 1;
-        if (e.side === d.side && p.ownCommit) {
-          const id = p.ownCommit.id;
+        if (e.side === d.side && playback.ownCommit) {
+          const id = playback.ownCommit.id;
           d.hand = d.hand.filter((c) => c.id !== id);
-          d.committedCard = p.ownCommit;
+          d.committedCard = playback.ownCommit;
         }
         break;
       }
@@ -109,5 +109,5 @@ export function playEvent(p: Playback, e: GameEvent): Playback {
         break;
     }
   });
-  return { view, ownCommit: p.ownCommit, roundEnding };
+  return { view, ownCommit: playback.ownCommit, roundEnding };
 }

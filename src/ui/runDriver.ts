@@ -73,8 +73,8 @@ export const canAct = (run: RunDriver) =>
 /** Applies the player's action and plays its events back. */
 function act(run: Driver, action: Action): Driver {
   if (isPlaying(run)) return run;
-  const own = run.shown.hand.find((c) => c.id === action.cardId) ?? null;
-  return advance(step(run, action, own));
+  const ownCommit = run.shown.hand.find((c) => c.id === action.cardId) ?? null;
+  return advance(step(run, action, ownCommit));
 }
 
 /** One second of the countdown; at the end, the step plays on. */
@@ -90,13 +90,13 @@ function skip(run: Driver): Driver {
   return advance({ ...run, countdown: null });
 }
 
-function step(run: Driver, action: Action, own: Card | null): Driver {
+function step(run: Driver, action: Action, ownCommit: Card | null): Driver {
   const { state, events } = applyAction(run.state, action);
   return {
     ...run,
     state,
     queue: eventsFor(events, "player"),
-    playback: startPlayback(run.shown, own),
+    playback: startPlayback(run.shown, ownCommit),
     opponentEvents: [...run.opponentEvents, ...eventsFor(events, "opponent")],
   };
 }
@@ -117,27 +117,31 @@ const countsDownAfter = (e: GameEvent, rest: readonly GameEvent[]) =>
  * the real view comes back, and the Opponent commits if it is pending.
  */
 function advance(run: Driver): Driver {
-  let r = run;
+  let current = run;
   for (;;) {
-    if (r.countdown !== null) return r;
-    const [e, ...rest] = r.queue;
+    if (current.countdown !== null) return current;
+    const [e, ...rest] = current.queue;
     if (e) {
-      const playback = playEvent(r.playback, e);
-      r = {
-        ...r,
+      const playback = playEvent(current.playback, e);
+      current = {
+        ...current,
         queue: rest,
         playback,
         shown: playback.view,
-        playerEvents: [...r.playerEvents, e],
+        playerEvents: [...current.playerEvents, e],
         countdown: countsDownAfter(e, rest) ? COUNTDOWN : null,
       };
       continue;
     }
-    const shown = privateView(r.state, "player");
-    r = { ...r, shown, playback: startPlayback(shown, null) };
-    if (!pendingSides(r.state).includes("opponent")) return r;
-    const view = privateView(r.state, "opponent");
-    r = step(r, r.opponent.commit(view, r.opponentEvents), null);
+    const shown = privateView(current.state, "player");
+    current = { ...current, shown, playback: startPlayback(shown, null) };
+    if (!pendingSides(current.state).includes("opponent")) return current;
+    const view = privateView(current.state, "opponent");
+    current = step(
+      current,
+      current.opponent.commit(view, current.opponentEvents),
+      null,
+    );
   }
 }
 
@@ -150,11 +154,12 @@ export function createRunController(config: RunConfig, seed: number) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<() => void>();
 
-  const set = (next: Driver) => {
+  const update = (next: Driver) => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
     run = next;
-    if (run.countdown !== null) timer = setTimeout(() => set(tick(run)), 1000);
+    if (run.countdown !== null)
+      timer = setTimeout(() => update(tick(run)), 1000);
     for (const l of listeners) l();
   };
 
@@ -164,10 +169,10 @@ export function createRunController(config: RunConfig, seed: number) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    act: (action: Action) => set(act(run, action)),
-    skip: () => set(skip(run)),
+    act: (action: Action) => update(act(run, action)),
+    skip: () => update(skip(run)),
     /** Starts a new Run on `newSeed`. */
-    restart: (newSeed: number) => set(newRun(config, newSeed)),
+    restart: (newSeed: number) => update(newRun(config, newSeed)),
   };
 }
 
