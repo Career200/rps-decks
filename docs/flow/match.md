@@ -1,0 +1,57 @@
+# Match flow
+
+How one Match plays: the Match engine of ADR 0002 (`src/engine/match.ts`). It knows nothing about Run modes; `run.md` starts it and drives it.
+
+Terms are from `GLOSSARY.md`. `→ public` events go to both Sides; `→ Side` events go to that Side only (ADR 0001).
+
+## Start
+
+```text
+start Match(each Side: Deck, starting HP)
+  for each Side
+    HP = starting HP
+    Draw pile = shuffle(Deck)
+    Hand, Spent pile = empty; no commit
+  for each Side (player first): draw(Side, 3)
+  Round = 1
+```
+
+## Round
+
+```text
+commit(Side, Card)                       # Run API checks it is legal first
+  move Card: Hand → Side's commit
+  emit CardCommitted {Side}              → public, never the Card
+  if both Sides have committed: reveal
+
+reveal
+  outcome = the Side whose Throw beats the other's, else tie
+            # Rock beats Scissors, Scissors beats Paper, Paper beats Rock
+  emit RoundRevealed {Round, both Cards, outcome}      → public
+  if not a tie
+    loser HP -= winning Card's Damage    # may go to 0 or below
+    emit DamageDealt {loser, amount, HP}               → public
+  each committed Card → end of its Side's Spent pile   # play order
+  clear both commits
+  Round += 1
+  for each Side (player first): draw(Side, 3 − Hand size)
+  # no Match end yet: KO, Drawn Match and Round cap arrive in #19
+```
+
+## Draw and Cycle
+
+```text
+draw(Side, n)
+  take(Side, min(n, Draw pile size))
+  if still short and Spent pile not empty           # a Cycle
+    Draw pile = shuffle(Spent pile); Spent pile = empty
+    emit CycleStarted {Side}             → public, names no Card
+    take(Side, min(what's still short, Draw pile size))
+
+take(Side, k)                            # does nothing when k = 0
+  move the top k Cards: Draw pile → Hand
+  emit CardDrawn {Side, Card} for each   → Side
+  emit CardsDrawn {Side, k}              → public, the count only
+```
+
+A Hand holds fewer than 3 Cards only when the whole Deck has fewer than 3.
