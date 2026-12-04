@@ -22,8 +22,7 @@ import { playEvent, startPlayback, type Playback } from "./playback";
  * starts a Cycle, playback pauses after the Round's reveal for a 3-2-1
  * countdown, which the player may skip. Once a step has played out, the
  * shown view is the real one again and the Opponent's Strategy commits.
- * The page reads only `shown`, `playerEvents` (the events played so far) and
- * `countdown`.
+ * The page reads only what `RunDriver` exposes.
  */
 export type RunDriver = {
   readonly seed: number;
@@ -32,16 +31,20 @@ export type RunDriver = {
   readonly shown: PrivateView;
   /** The player's events played so far. */
   readonly playerEvents: readonly GameEvent[];
+  /** Seconds left before a Cycle plays out, or null when not counting down. */
+  readonly countdown: number | null;
+};
+
+/** The driver's own bookkeeping, kept from the page. */
+type Driver = RunDriver & {
   readonly opponentEvents: readonly GameEvent[];
   readonly opponent: Strategy;
   /** The player's events of the current step not played yet. */
   readonly queue: readonly GameEvent[];
   readonly playback: Playback;
-  /** Seconds left before a Cycle plays out, or null when not counting down. */
-  readonly countdown: number | null;
 };
 
-export function newRun(config: RunConfig, seed: number): RunDriver {
+function newRun(config: RunConfig, seed: number): Driver {
   const { state, events } = createRun(config, seed);
   const shown = privateView(state, "player");
   return advance({
@@ -57,35 +60,37 @@ export function newRun(config: RunConfig, seed: number): RunDriver {
   });
 }
 
-/** True while a step is still playing back, including a countdown. */
-export const isPlaying = (run: RunDriver) =>
-  run.countdown !== null || run.queue.length > 0;
+/**
+ * True while a step is still playing back. Between calls, playback only ever
+ * waits on a countdown, so that is all there is to check.
+ */
+export const isPlaying = (run: RunDriver) => run.countdown !== null;
 
 /** Whether the page may let the player act now. */
 export const canAct = (run: RunDriver) =>
   !isPlaying(run) && legalActions(run.state, "player").length > 0;
 
 /** Applies the player's action and plays its events back. */
-export function act(run: RunDriver, action: Action): RunDriver {
+function act(run: Driver, action: Action): Driver {
   if (isPlaying(run)) return run;
   const own = run.shown.hand.find((c) => c.id === action.cardId) ?? null;
   return advance(step(run, action, own));
 }
 
 /** One second of the countdown; at the end, the step plays on. */
-export function tick(run: RunDriver): RunDriver {
+function tick(run: Driver): Driver {
   if (run.countdown === null) return run;
   if (run.countdown > 1) return { ...run, countdown: run.countdown - 1 };
   return skip(run);
 }
 
 /** Ends the countdown now and plays the step on. */
-export function skip(run: RunDriver): RunDriver {
+function skip(run: Driver): Driver {
   if (run.countdown === null) return run;
   return advance({ ...run, countdown: null });
 }
 
-function step(run: RunDriver, action: Action, own: Card | null): RunDriver {
+function step(run: Driver, action: Action, own: Card | null): Driver {
   const { state, events } = applyAction(run.state, action);
   return {
     ...run,
@@ -111,7 +116,7 @@ const countsDownAfter = (e: GameEvent, rest: readonly GameEvent[]) =>
  * Plays queued events until a countdown or the end of the queue. At the end
  * the real view comes back, and the Opponent commits if it is pending.
  */
-function advance(run: RunDriver): RunDriver {
+function advance(run: Driver): Driver {
   let r = run;
   for (;;) {
     if (r.countdown !== null) return r;
@@ -145,7 +150,7 @@ export function createRunController(config: RunConfig, seed: number) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<() => void>();
 
-  const set = (next: RunDriver) => {
+  const set = (next: Driver) => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
     run = next;
@@ -154,7 +159,7 @@ export function createRunController(config: RunConfig, seed: number) {
   };
 
   return {
-    get: () => run,
+    get: (): RunDriver => run,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
