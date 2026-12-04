@@ -553,6 +553,16 @@ describe("the end of a Match", () => {
     expect(ofType(events, "MatchEnded")[0]?.outcome).toBe("opponent");
   });
 
+  it("ends as a Drawn Match when both Sides are KO'd", () => {
+    // Plain Cards damage only one Side a Round, so the player starts at 0 HP.
+    const { state } = oneOpponentRun({ playerHp: 0, opponentHp: 1 });
+    const { events } = playRound(state, "paper", "rock");
+
+    expect(ofType(events, "MatchEnded")).toEqual([
+      { type: "MatchEnded", audience: "public", outcome: "draw" },
+    ]);
+  });
+
   it("does not refill after the final Round", () => {
     const { state } = oneOpponentRun({ opponentHp: 1 });
     const { state: after, events } = playRound(state, "paper", "rock");

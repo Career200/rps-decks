@@ -189,9 +189,10 @@ function reveal(ctx: StepContext, match: MatchState) {
  * otherwise moves on to the next Round and refills both Hands.
  */
 function endRound(ctx: StepContext, match: MatchState) {
-  const loser = SIDES.find((side) => match.sides[side].hp <= 0);
+  const koed = SIDES.filter((side) => match.sides[side].hp <= 0);
+  const [loser] = koed;
   if (loser) {
-    const outcome = other(loser);
+    const outcome: MatchOutcome = koed.length > 1 ? "draw" : other(loser);
     match.outcome = outcome;
     ctx.events.push({ type: "MatchEnded", audience: "public", outcome });
     return;

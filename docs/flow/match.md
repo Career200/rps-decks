@@ -44,8 +44,8 @@ A separate step after the reveal, so that later timing points can sit between th
 ```text
 end of Round
   if a Side is at 0 HP or below (KO'd)
-    the KO'd Side loses
-    emit MatchEnded {winner}             → public
+    one Side KO'd: it loses; both KO'd: Drawn Match
+    emit MatchEnded {winner, or draw}    → public
     stop: no refill after the final Round
   Round += 1
   for each Side (player first): draw(Side, 3 − Hand size)
