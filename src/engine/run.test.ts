@@ -292,7 +292,10 @@ describe("determinism", () => {
       return all;
     };
 
-    expect(play(42)).toEqual(play(42));
+    const events = play(42);
+    expect(ofType(events, "RoundRevealed")).toHaveLength(12);
+    expect(ofType(events, "CycleStarted").length).toBeGreaterThan(1);
+    expect(events).toEqual(play(42));
     expect(play(42)).not.toEqual(play(43));
   });
 });
@@ -425,6 +428,39 @@ describe("the Draw pile", () => {
           eventsFor(all, viewer),
         ]);
         expect(text).not.toContain(`"${faceDown[0]}"`);
+      }
+    }
+  });
+
+  it("names no Card of a Draw pile shuffled in by a Cycle, from the Cycle on", () => {
+    // Round 3 of 5-Card Decks starts a Cycle: 3 in Hand, 2 face down, 0 Spent.
+    // The face-down Cards were revealed earlier, so only what comes from the
+    // Cycle on may not name them, or it would give away their order.
+    let { state } = oneOpponentRun(fiveCards);
+    state = playFirstCards(playFirstCards(state).state).state;
+    const step = playFirstCards(state);
+    const fromCycle = step.events.slice(
+      step.events.findIndex((e) => e.type === "CycleStarted"),
+    );
+    expect(ofType(fromCycle, "CycleStarted")).toHaveLength(2);
+
+    for (const side of SIDES) {
+      const view = privateView(step.state, side);
+      const seen = new Set([
+        ...view.hand.map((c) => c.id),
+        ...view.sides[side].spentPile.map((c) => c.id),
+      ]);
+      const faceDown = [0, 1, 2, 3, 4]
+        .map((i) => `${side}-${i}`)
+        .filter((id) => !seen.has(id));
+      expect(faceDown).toHaveLength(2);
+
+      for (const viewer of SIDES) {
+        const text = JSON.stringify([
+          privateView(step.state, viewer),
+          eventsFor(fromCycle, viewer),
+        ]);
+        for (const id of faceDown) expect(text).not.toContain(`"${id}"`);
       }
     }
   });
