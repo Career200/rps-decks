@@ -18,6 +18,7 @@ legal actions(Side)
 apply action(action)
   if action is not in legal actions(action's Side): throw IllegalActionError
   commit(Side, Card)                     → match.md
+  if the Match ended: end of Match       → Gauntlet below
   return new state + this step's events  # the old state is untouched
 ```
 
@@ -27,6 +28,7 @@ apply action(action)
 public view
   each Side: HP, starting HP, Hand count, Draw pile count,
              Spent pile (play order), committed yes/no
+  phase: Round or Run ended
   Round, Lineup position and length, Opponent's name
 
 private view(Side) = public view + Side's Hand + Side's committed Card
@@ -48,4 +50,11 @@ create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
   Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
   emit MatchStarted {Opponent index, name, both starting HPs}   → public
   start Match(player: Starter Deck + HP, Opponent: its Deck + HP; Round cap)
+  phase = Round
+
+end of Match(winner, or draw)
+  player won: Run won; a loss or a Drawn Match: Run lost
+                                         # one Opponent so far: every Match end ends the Run
+  phase = Run ended
+  emit RunEnded {won or lost, Opponent index, name}   → public
 ```

@@ -3,7 +3,7 @@
  * look inside a GameState; they go through a Side's view and filtered events.
  * The Run mode here is the Gauntlet; the Match itself is played by ./match.
  */
-import { freeze, produce } from "immer";
+import { freeze, produce, type Draft } from "immer";
 import { commit, startMatch, type MatchState, type StepContext } from "./match";
 import { seedRng, type Rng } from "./rng";
 import {
@@ -11,9 +11,12 @@ import {
   type Action,
   type CardSpec,
   type GameEvent,
+  type MatchOutcome,
+  type Phase,
   type PrivateView,
   type PublicView,
   type RunConfig,
+  type RunResult,
   type Side,
 } from "./types";
 
@@ -23,6 +26,7 @@ export type GameState = {
   readonly config: RunConfig;
   readonly lineupIndex: number;
   readonly match: MatchState;
+  readonly phase: Phase;
 };
 
 export type StepResult = {
@@ -67,6 +71,7 @@ export function createRun(config: RunConfig, seed: number): StepResult {
     config: structuredClone(config),
     lineupIndex: 0,
     match,
+    phase: "round",
   };
   return { state: freeze(state, true), events: freeze(ctx.events, true) };
 }
@@ -111,9 +116,30 @@ export function applyAction(state: GameState, action: Action): StepResult {
   const next = produce(state, (draft) => {
     const ctx: StepContext = { rng: draft.rng, events };
     commit(ctx, draft.match, action.side, action.cardId);
+    if (draft.match.outcome) endMatch(ctx, draft, draft.match.outcome);
     draft.rng = ctx.rng;
   });
   return { state: next, events: freeze(events, true) };
+}
+
+/**
+ * What a Match's result means in the Gauntlet. A Drawn Match counts as a
+ * loss. With one Authored Opponent so far, every Match end ends the Run.
+ */
+function endMatch(
+  ctx: StepContext,
+  state: Draft<GameState>,
+  outcome: MatchOutcome,
+) {
+  const result: RunResult = outcome === "player" ? "won" : "lost";
+  state.phase = "runEnded";
+  ctx.events.push({
+    type: "RunEnded",
+    audience: "public",
+    result,
+    opponentIndex: state.lineupIndex,
+    opponentName: state.config.lineup[state.lineupIndex]?.name ?? "",
+  });
 }
 
 /** The events `side` may see: public ones and its own private ones. */
@@ -141,7 +167,7 @@ export function publicView(state: GameState): PublicView {
     };
   }
   return {
-    phase: "round",
+    phase: state.phase,
     round: match.round,
     lineup: {
       position: state.lineupIndex,

@@ -39,6 +39,11 @@ export type RoundOutcome = Side | "tie";
 /** The Side that won the Match, or a Drawn Match. */
 export type MatchOutcome = Side | "draw";
 
+export type RunResult = "won" | "lost";
+
+/** Where the Run is: playing a Round, or over. */
+export type Phase = "round" | "runEnded";
+
 export type GameEvent =
   | {
       readonly type: "MatchStarted";
@@ -90,6 +95,14 @@ export type GameEvent =
       readonly type: "MatchEnded";
       readonly audience: "public";
       readonly outcome: MatchOutcome;
+    }
+  | {
+      readonly type: "RunEnded";
+      readonly audience: "public";
+      readonly result: RunResult;
+      /** 0-based index of the Authored Opponent the Run reached. */
+      readonly opponentIndex: number;
+      readonly opponentName: string;
     };
 
 export type SidePublicView = {
@@ -104,7 +117,7 @@ export type SidePublicView = {
 };
 
 export type PublicView = {
-  readonly phase: "round";
+  readonly phase: Phase;
   /** 1-based number of the Round being played in this Match. */
   readonly round: number;
   readonly lineup: {
