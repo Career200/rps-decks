@@ -45,7 +45,7 @@ The only Run mode so far.
 
 ```text
 create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
-           Round cap (default 8); seed)
+           Round cap: tied Rounds in a row (default 8); seed)
   RNG = seed                             # seed + actions replay the Run exactly
   Card ids: "<Side>-<index in its Deck>"
   Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
