@@ -1,6 +1,14 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { GAUNTLET } from "../content/gauntlet";
-import { privateView, type Card, type GameEvent, type Side } from "../engine";
+import {
+  privateView,
+  THROWS,
+  type Card,
+  type GameEvent,
+  type Side,
+  type SidePublicView,
+  type Throw,
+} from "../engine";
 import { act, newRun, seedFromQuery, type RunDriver } from "./runDriver";
 
 const THROW_LABEL = { rock: "Rock", paper: "Paper", scissors: "Scissors" };
@@ -17,6 +25,12 @@ const row: CSSProperties = {
   display: "flex",
   gap: "0.5rem",
   alignItems: "center",
+};
+const column: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: "0.25rem",
 };
 const cardBox: CSSProperties = {
   border: "1px solid #333",
@@ -74,15 +88,50 @@ function MiniCard({ card }: { card: Card }) {
   );
 }
 
-function SpentPile({ cards }: { cards: readonly Card[] }) {
+/**
+ * Cards in three columns, one per Throw, for counting. The same component shows
+ * a Deck and a Spent pile in both zones. Order within a column is kept.
+ */
+function ThrowColumns({
+  title,
+  cards,
+}: {
+  title: string;
+  cards: Readonly<Record<Throw, readonly Card[]>>;
+}) {
+  const total = THROWS.reduce((n, t) => n + cards[t].length, 0);
   return (
-    <div style={{ ...row, flexWrap: "wrap" }}>
-      <span>Spent pile:</span>
-      {cards.length === 0 ? (
-        <em>empty</em>
-      ) : (
-        cards.map((c) => <MiniCard key={c.id} card={c} />)
-      )}
+    <figure style={{ margin: 0 }} aria-label={title}>
+      <figcaption>
+        {title} ({total})
+      </figcaption>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 5rem)" }}>
+        {THROWS.map((t) => (
+          <div key={t} style={{ ...column, borderLeft: "1px solid #ccc" }}>
+            <span style={{ fontSize: "0.8rem" }}>
+              {THROW_LABEL[t]} ×{cards[t].length}
+            </span>
+            {cards[t].map((c) => (
+              <MiniCard key={c.id} card={c} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+const byThrow = (cards: readonly Card[]) =>
+  Object.fromEntries(
+    THROWS.map((t) => [t, cards.filter((c) => c.throw === t)]),
+  ) as Record<Throw, Card[]>;
+
+/** A Side's Deck and Spent pile, side by side, in R/P/S columns. */
+function Counting({ side }: { side: SidePublicView }) {
+  return (
+    <div style={{ ...row, alignItems: "flex-start", gap: "1.5rem" }}>
+      <ThrowColumns title="Deck" cards={byThrow(side.deck)} />
+      <ThrowColumns title="Spent pile" cards={side.spentByThrow} />
     </div>
   );
 }
@@ -249,7 +298,7 @@ export function App() {
           ))}
         </div>
         <span>Draw pile: {opponent.drawPileCount}</span>
-        <SpentPile cards={opponent.spentPile} />
+        <Counting side={opponent} />
       </section>
 
       <section style={band} aria-label="Clash">
@@ -297,7 +346,7 @@ export function App() {
           ))}
         </div>
         <span>Draw pile: {player.drawPileCount}</span>
-        <SpentPile cards={player.spentPile} />
+        <Counting side={player} />
         <div style={row}>
           <strong>You</strong>
           <span>
