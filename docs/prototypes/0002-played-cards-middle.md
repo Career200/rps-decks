@@ -62,7 +62,7 @@ The rules of the current plan (issue #15), unchanged: 5-Card Decks, a Hand of 3 
    Everything right of the divider scrolls sideways. A first pass had the field oldest first, with a divider in each Side's row; the second pass replaced it.
 
 2. **A box per Cycle is shared by both Sides**, around both Cards of each Round, because both Sides cycle in the same Round while both Decks have 5 Cards. Once Deck sizes differ, the Sides cycle apart and **this layout will be revisited**.
-3. **A countdown before a Cycle** (decided by the user): ordinary Rounds play straight through. When a Round's step starts a Cycle on either Side, a 3-2-1 countdown shows after the reveal, so the Round that triggers the Cycle is seen. Then the Cycle and refill play out by themselves; a click or a key skips the countdown. It replaces a first pass that held after every Round until the player clicked. Built in the page as event playback, with no engine change (ADR 0003). Sure.
+3. **A countdown before a Cycle** (decided by the user): ordinary Rounds play straight through. When a Round's step starts a Cycle on either Side, a 3-2-1 countdown shows after the reveal, so the Round that triggers the Cycle is seen. Then the Cycle and refill play out by themselves; a click or a key skips the countdown. It replaces a first pass that held after every Round until the player clicked. Built in the page as event playback, with no engine change (ADR 0003).
 
 ## Open questions
 

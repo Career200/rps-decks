@@ -58,7 +58,7 @@ create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
   start Match(player: Starter Deck + HP, Opponent: its Deck + HP; Round cap)
   phase = Round
 
-end of Match(winner, or draw)
+end of Match(winner, or Drawn Match)
   player won: Run won; a loss or a Drawn Match: Run lost
                                          # one Opponent so far: every Match end ends the Run
   phase = Run ended
