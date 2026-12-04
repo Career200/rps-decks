@@ -262,7 +262,7 @@ describe("event audiences", () => {
       { type: "CardsDrawn", audience: "public", side: "player", count: 3 },
       { type: "CardsDrawn", audience: "public", side: "opponent", count: 3 },
     ]);
-    expect(JSON.stringify(seen)).not.toContain('"opponent-');
+    expect(outsideDecks(seen)).not.toContain('"opponent-');
   });
 });
 
@@ -591,6 +591,29 @@ describe("counting information", () => {
     );
     expect(decks(seed2)).toEqual(decks(seed1));
     expect(decks(later)).toEqual(decks(seed1));
+  });
+
+  it("announces both Decks to both Sides when the Match starts", () => {
+    const { events } = oneOpponentRun(lopsided);
+
+    for (const viewer of SIDES) {
+      const [started] = ofType(eventsFor(events, viewer), "MatchStarted");
+      expect(started?.audience).toBe("public");
+      expect(labels(started?.decks.player ?? [])).toEqual([
+        "rock 1",
+        "rock 1",
+        "paper 1",
+        "paper 1",
+        "scissors 1",
+      ]);
+      expect(labels(started?.decks.opponent ?? [])).toEqual([
+        "scissors 1",
+        "rock 2",
+        "rock 1",
+        "paper 1",
+        "rock 1",
+      ]);
+    }
   });
 
   it("groups each Spent pile by Throw, in play order within a Throw, in both views", () => {

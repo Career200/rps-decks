@@ -44,19 +44,24 @@ export function createRun(config: RunConfig, seed: number): StepResult {
   const opponent = config.lineup[0];
   if (!opponent) throw new Error("createRun: the Lineup is empty");
   const ctx: StepContext = { rng: seedRng(seed), events: [] };
+  const decks = {
+    player: withIds("player", config.starter.deck),
+    opponent: withIds("opponent", opponent.deck),
+  };
   ctx.events.push({
     type: "MatchStarted",
     audience: "public",
     opponentIndex: 0,
     opponentName: opponent.name,
+    decks: {
+      player: decks.player.map((c) => ({ ...c })),
+      opponent: decks.opponent.map((c) => ({ ...c })),
+    },
     startingHp: { player: config.starter.hp, opponent: opponent.hp },
   });
   const match = startMatch(ctx, {
-    player: {
-      deck: withIds("player", config.starter.deck),
-      hp: config.starter.hp,
-    },
-    opponent: { deck: withIds("opponent", opponent.deck), hp: opponent.hp },
+    player: { deck: decks.player, hp: config.starter.hp },
+    opponent: { deck: decks.opponent, hp: opponent.hp },
   });
   // Keep our own copy: freezing the state must not freeze the caller's config.
   const state: GameState = {

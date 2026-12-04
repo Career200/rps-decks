@@ -47,6 +47,7 @@ create Run(config: Starter Deck + HP, Lineup of Authored Opponents; seed)
   RNG = seed                             # seed + actions replay the Run exactly
   Card ids: "<Side>-<index in its Deck>"
   Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
-  emit MatchStarted {Opponent index, name, both starting HPs}   → public
+  emit MatchStarted {Opponent index, name, both Decks (Deck order),
+                    both starting HPs}   → public
   start Match(player: Starter Deck + HP, Opponent: its Deck + HP)
 ```

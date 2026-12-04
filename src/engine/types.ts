@@ -41,6 +41,8 @@ export type GameEvent =
       readonly audience: "public";
       readonly opponentIndex: number;
       readonly opponentName: string;
+      /** Both whole Decks, in Deck order. */
+      readonly decks: Readonly<Record<Side, readonly Card[]>>;
       readonly startingHp: Readonly<Record<Side, number>>;
     }
   | {
