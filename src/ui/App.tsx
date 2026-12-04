@@ -1,6 +1,12 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { GAUNTLET } from "../content/gauntlet";
-import { privateView, type Card, type GameEvent, type Side } from "../engine";
+import {
+  legalActions,
+  privateView,
+  type Card,
+  type GameEvent,
+  type Side,
+} from "../engine";
 import { act, newRun, seedFromQuery, type RunDriver } from "./runDriver";
 
 const THROW_LABEL = { rock: "Rock", paper: "Paper", scissors: "Scissors" };
@@ -88,6 +94,17 @@ function SpentPile({ cards }: { cards: readonly Card[] }) {
 }
 
 type Reveal = Extract<GameEvent, { type: "RoundRevealed" }>;
+type MatchEnded = Extract<GameEvent, { type: "MatchEnded" }>;
+type RunEnded = Extract<GameEvent, { type: "RunEnded" }>;
+
+const MATCH_RESULT: Record<
+  MatchEnded["outcome"],
+  (opponentName: string) => string
+> = {
+  player: (name) => `You beat ${name}!`,
+  opponent: (name) => `${name} wins the Match.`,
+  draw: () => "Drawn Match.",
+};
 
 /** Index of the last event of type `t`, or -1. */
 function lastIndexOf(events: readonly GameEvent[], t: GameEvent["type"]) {
@@ -153,10 +170,15 @@ function initialSeed() {
   const fromUrl = seedFromQuery(window.location.search);
   if (fromUrl !== null) return fromUrl;
   const seed = randomSeed();
+  showSeedInUrl(seed);
+  return seed;
+}
+
+/** Writes `seed` into the URL, so a reload or a shared link replays the Run. */
+function showSeedInUrl(seed: number) {
   const url = new URL(window.location.href);
   url.searchParams.set("seed", String(seed));
   window.history.replaceState(null, "", url);
-  return seed;
 }
 
 function linkFor(seed: number) {
@@ -188,6 +210,8 @@ export function App() {
     newRun(GAUNTLET, initialSeed()),
   );
   const [copied, setCopied] = useState(false);
+  // The end-of-Match screen shows until the player moves on to the Run's end.
+  const [matchEndSeen, setMatchEndSeen] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(false), 2000);
@@ -208,6 +232,21 @@ export function App() {
       : reveal.outcome === "player"
         ? `You win the Round: ${reveal.cards.player.damage} Damage`
         : `Opponent wins the Round: ${reveal.cards.opponent.damage} Damage`;
+  const matchEnded = matchEvents.find(
+    (e): e is MatchEnded => e.type === "MatchEnded",
+  );
+  const runEnded = run.playerEvents.find(
+    (e): e is RunEnded => e.type === "RunEnded",
+  );
+  // The engine says whether the player may act; the page never guesses.
+  const canAct = legalActions(run.state, "player").length > 0;
+
+  function startNewRun() {
+    const seed = randomSeed();
+    showSeedInUrl(seed);
+    setRun(newRun(GAUNTLET, seed));
+    setMatchEndSeen(false);
+  }
 
   return (
     <main
@@ -252,31 +291,69 @@ export function App() {
         <SpentPile cards={opponent.spentPile} />
       </section>
 
-      <section style={band} aria-label="Clash">
-        {reveal ? (
-          <>
-            <span>Round {reveal.round}</span>
-            <div style={row}>
-              <span>You</span>
-              <CardFace card={reveal.cards.player} />
-              <span>vs</span>
-              <CardFace card={reveal.cards.opponent} />
-              <span>Opponent</span>
-            </div>
-            <span>{outcomeText}</span>
-          </>
-        ) : (
-          <span>Round {view.round}: pick a Card to commit.</span>
-        )}
-        {cyclingSides.map((side) => (
-          <strong key={side} role="status">
-            {side === "player" ? "Your" : `${view.lineup.opponentName}'s`} Spent
-            pile was shuffled into the Draw pile: a new Cycle starts.
+      {matchEnded && !matchEndSeen ? (
+        <section style={band} aria-label="End of Match">
+          <strong role="status">
+            {MATCH_RESULT[matchEnded.outcome](view.lineup.opponentName)}
           </strong>
-        ))}
-        {reveal && <span>Next: Round {view.round}</span>}
-        <RoundStrip reveals={reveals} />
-      </section>
+          {reveal && (
+            <span>
+              Final Round {reveal.round}: {outcomeText}
+            </span>
+          )}
+          <RoundStrip reveals={reveals} />
+          <button
+            type="button"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() => setMatchEndSeen(true)}
+          >
+            Continue
+          </button>
+        </section>
+      ) : runEnded ? (
+        <section style={band} aria-label="End of Run">
+          <strong role="status">
+            {runEnded.result === "won" ? "You won the Run!" : "Run over."}
+          </strong>
+          <span>
+            Reached Opponent {runEnded.opponentIndex + 1}/{view.lineup.length}:{" "}
+            {runEnded.opponentName}
+          </span>
+          <button
+            type="button"
+            style={{ alignSelf: "flex-start" }}
+            onClick={startNewRun}
+          >
+            New Run
+          </button>
+        </section>
+      ) : (
+        <section style={band} aria-label="Clash">
+          {reveal ? (
+            <>
+              <span>Round {reveal.round}</span>
+              <div style={row}>
+                <span>You</span>
+                <CardFace card={reveal.cards.player} />
+                <span>vs</span>
+                <CardFace card={reveal.cards.opponent} />
+                <span>Opponent</span>
+              </div>
+              <span>{outcomeText}</span>
+            </>
+          ) : (
+            <span>Round {view.round}: pick a Card to commit.</span>
+          )}
+          {cyclingSides.map((side) => (
+            <strong key={side} role="status">
+              {side === "player" ? "Your" : `${view.lineup.opponentName}'s`}{" "}
+              Spent pile was shuffled into the Draw pile: a new Cycle starts.
+            </strong>
+          ))}
+          {reveal && <span>Next: Round {view.round}</span>}
+          <RoundStrip reveals={reveals} />
+        </section>
+      )}
 
       <section style={band} aria-label="Player zone">
         <div style={row}>
@@ -284,15 +361,16 @@ export function App() {
             <CardFace
               key={card.id}
               card={card}
-              onClick={() =>
-                setRun(
-                  act(run, {
-                    type: "commit",
-                    side: "player",
-                    cardId: card.id,
-                  }),
-                )
-              }
+              {...(canAct && {
+                onClick: () =>
+                  setRun(
+                    act(run, {
+                      type: "commit",
+                      side: "player",
+                      cardId: card.id,
+                    }),
+                  ),
+              })}
             />
           ))}
         </div>
