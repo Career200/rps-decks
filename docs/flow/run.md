@@ -1,0 +1,50 @@
+# Run flow
+
+How a Run plays through the Run API, the engine's one public interface (ADR 0001, `src/engine/run.ts`). The Run mode decides which Matches are played and what their results mean. The Match itself is in `match.md`.
+
+Terms are from `GLOSSARY.md`. `→ public` events go to both Sides; `→ Side` events go to that Side only.
+
+## Who acts
+
+```text
+pending Sides
+  if a Side has neither a commit nor a Card in Hand: nobody   # a Round needs both Sides
+  else: each Side that has not committed this Round
+
+legal actions(Side)
+  if Side is not pending: none
+  else: commit any one Card in its Hand
+
+apply action(action)
+  if action is not in legal actions(action's Side): throw IllegalActionError
+  commit(Side, Card)                     → match.md
+  return new state + this step's events  # the old state is untouched
+```
+
+## What each Side sees
+
+```text
+public view
+  each Side: HP, starting HP, Hand count, Draw pile count,
+             Spent pile (play order), committed yes/no
+  Round, Lineup position and length, Opponent's name
+
+private view(Side) = public view + Side's Hand + Side's committed Card
+events for(Side)   = public events + events addressed to Side
+
+never seen by the other Side: Hand, committed Card before the reveal,
+                              Draw pile order
+```
+
+## Gauntlet
+
+The only Run mode so far.
+
+```text
+create Run(config: Starter Deck + HP, Lineup of Authored Opponents; seed)
+  RNG = seed                             # seed + actions replay the Run exactly
+  Card ids: "<Side>-<index in its Deck>"
+  Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
+  emit MatchStarted {Opponent index, name, both starting HPs}   → public
+  start Match(player: Starter Deck + HP, Opponent: its Deck + HP)
+```
