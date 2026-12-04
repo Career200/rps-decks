@@ -60,6 +60,7 @@ The plan sections, ADRs, glossary terms or issues this doc changes.
 
 ## Index
 
-| #                          | Question                                    | Status |
-| -------------------------- | ------------------------------------------- | ------ |
-| [0001](./0001-gameloop.md) | Does the core fight loop feel good to play? | open   |
+| #                                     | Question                                                    | Status    |
+| ------------------------------------- | ----------------------------------------------------------- | --------- |
+| [0001](./0001-gameloop.md)            | Does the core fight loop feel good to play?                 | open      |
+| [0002](./0002-played-cards-middle.md) | Should played Cards stay on the middle field until a Cycle? | folded-in |
