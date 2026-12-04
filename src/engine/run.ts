@@ -55,6 +55,11 @@ const DEFAULT_ROUND_CAP = 8;
 export function createRun(config: RunConfig, seed: number): StepResult {
   const opponent = config.lineup[0];
   if (!opponent) throw new Error("createRun: the Lineup is empty");
+  const roundCap = config.roundCap ?? DEFAULT_ROUND_CAP;
+  if (!Number.isInteger(roundCap) || roundCap < 1)
+    throw new Error(
+      `createRun: the Round cap must be a whole number of at least 1, not ${roundCap}`,
+    );
   const ctx: StepContext = { rng: seedRng(seed), events: [] };
   const decks = {
     player: withIds("player", config.starter.deck),
@@ -77,7 +82,7 @@ export function createRun(config: RunConfig, seed: number): StepResult {
       player: { deck: decks.player, hp: config.starter.hp },
       opponent: { deck: decks.opponent, hp: opponent.hp },
     },
-    config.roundCap ?? DEFAULT_ROUND_CAP,
+    roundCap,
   );
   // Keep our own copy: freezing the state must not freeze the caller's config.
   const state: GameState = {

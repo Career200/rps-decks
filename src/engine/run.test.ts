@@ -666,6 +666,11 @@ describe("the end of a Match", () => {
     expect(ofType(r2.events, "CardsDrawn")).toEqual([]);
   });
 
+  it("rejects a Round cap that is not a whole number of at least 1", () => {
+    for (const roundCap of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(() => oneOpponentRun({ roundCap })).toThrow(/Round cap/);
+  });
+
   it("checks for a KO before the Round cap", () => {
     // A tie deals no Damage, so the player starts KO'd to meet the cap's tie.
     const { state } = oneOpponentRun({ roundCap: 1, playerHp: 0 });
