@@ -1,16 +1,27 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { GAUNTLET } from "../content/gauntlet";
 import {
-  legalActions,
-  privateView,
   THROWS,
-  type Card,
   type CardSpec,
   type GameEvent,
   type Side,
   type SidePublicView,
 } from "../engine";
-import { act, newRun, seedFromQuery, type RunDriver } from "./runDriver";
+import {
+  act,
+  canAct,
+  newRun,
+  proceed,
+  seedFromQuery,
+  type RunDriver,
+} from "./runDriver";
 
 const THROW_LABEL = { rock: "Rock", paper: "Paper", scissors: "Scissors" };
 
@@ -126,58 +137,6 @@ function DrawPile({ count }: { count: number }) {
   );
 }
 
-const smallCard: CSSProperties = {
-  ...cardBox,
-  width: "auto",
-  height: "auto",
-  flexDirection: "row",
-  gap: "0.2rem",
-  padding: "0.1rem 0.3rem",
-  fontSize: "0.8rem",
-};
-
-/** A small face-up Card: its Throw and Damage on one line. */
-function MiniCard({ card }: { card: CardSpec }) {
-  return (
-    <span style={smallCard}>
-      {THROW_LABEL[card.throw]} <Damage amount={card.damage} />
-    </span>
-  );
-}
-
-/**
- * The Spent pile: small face-up Cards in play order, dimmed. Mirrored, play
- * order runs right to left, so it starts next to the Hand either way.
- */
-function SpentPile({
-  cards,
-  mirrored,
-}: {
-  cards: readonly Card[];
-  mirrored: boolean;
-}) {
-  return (
-    <div
-      aria-label="Spent pile"
-      title="Spent pile"
-      style={{
-        display: "flex",
-        flexDirection: mirrored ? "row-reverse" : "row",
-        flexWrap: "wrap",
-        alignContent: "flex-start",
-        gap: "0.25rem",
-        width: "10rem",
-        minHeight: "4rem",
-        opacity: 0.5,
-      }}
-    >
-      {cards.map((c) => (
-        <MiniCard key={c.id} card={c} />
-      ))}
-    </div>
-  );
-}
-
 /**
  * The Deck as one line of text, e.g. "Rock ×2 · Rock ✦2 ×1 · Paper ×1".
  * Damage is shown only when it isn't 1.
@@ -199,9 +158,9 @@ function deckLine(deck: readonly CardSpec[]) {
 }
 
 /**
- * One Side's zone. The strip reads Draw pile | Hand | Spent pile. The
- * Opponent's zone mirrors the player's, like two players at one table: its
- * strip is reversed and sits at the bottom, next to the middle.
+ * One Side's zone. The strip reads Draw pile | Hand; played Cards are on the
+ * middle field. The Opponent's zone mirrors the player's, like two players at
+ * one table: its strip is reversed and sits at the bottom, next to the middle.
  */
 function Zone({
   label,
@@ -262,7 +221,6 @@ function Zone({
       >
         {hand}
       </div>
-      <SpentPile cards={side.spentPile} mirrored={mirrored} />
     </div>
   );
   return (
@@ -312,49 +270,116 @@ const OUTCOME_SHORT = {
   tie: "Tie",
 };
 
-const throwText = (c: CardSpec) =>
-  c.damage === 1
-    ? THROW_LABEL[c.throw]
-    : `${THROW_LABEL[c.throw]} ✦${c.damage}`;
+const ghost: CSSProperties = { opacity: 0.3 };
+const cycleLine = "3px solid #b36b00";
+const noLine = "3px solid transparent";
 
-/** This Match's Rounds, two lines each: the result, then "Rock vs Paper". */
-function RoundStrip({ reveals }: { reveals: readonly Reveal[] }) {
-  if (reveals.length === 0) return null;
-  return (
-    <ol
-      aria-label="Rounds this Match"
+/**
+ * The middle field: one column per Round of this Match, the Opponent's Card on
+ * top and the player's below, with the outcome as a small marker between.
+ * Cards from before a Side's latest Cycle are faded (ghosts): they are back in
+ * its Draw pile or Hand. A line in a Side's row marks where it cycled. The
+ * field scrolls sideways and keeps the newest Round in view.
+ */
+function RoundField({
+  events,
+  current,
+  held,
+}: {
+  /** The events of this Match played so far. */
+  events: readonly GameEvent[];
+  /** This Round's column, if one is being played. */
+  current: { round: number; opponentCommitted: boolean } | null;
+  /** Highlight the newest Round: it was just revealed. */
+  held: boolean;
+}) {
+  const reveals: Reveal[] = [];
+  const cycledAfter: Record<Side, number[]> = { player: [], opponent: [] };
+  for (const e of events) {
+    if (e.type === "RoundRevealed") reveals.push(e);
+    if (e.type === "CycleStarted")
+      cycledAfter[e.side].push(reveals.at(-1)?.round ?? 0);
+  }
+  const ghostUpTo = (side: Side) => Math.max(0, ...cycledAfter[side]);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const columns = reveals.length + (current ? 1 : 0);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [columns]);
+
+  /** A cell of `side`'s row in the column of Round `round`. */
+  const cell = (side: Side, round: number, content: ReactNode) => (
+    <div
       style={{
-        ...row,
-        flexWrap: "wrap",
-        alignItems: "stretch",
-        listStyle: "none",
-        padding: 0,
-        margin: 0,
-        gap: "0.25rem",
+        borderLeft: cycledAfter[side].includes(round - 1) ? cycleLine : noLine,
+        paddingLeft: "0.4rem",
       }}
+      title={
+        cycledAfter[side].includes(round - 1)
+          ? "A Cycle happened here"
+          : undefined
+      }
     >
-      {reveals.map((r) => (
-        <li
-          key={r.round}
-          title={`Round ${r.round}`}
-          style={{
-            border: "1px solid #ccc",
-            padding: "0.1rem 0.3rem",
-            fontSize: "0.75rem",
-            lineHeight: 1.3,
-          }}
-        >
-          <div>
-            <strong>
-              R{r.round} {OUTCOME_SHORT[r.outcome]}
-            </strong>
+      {content}
+    </div>
+  );
+  const played = (r: Reveal, side: Side) =>
+    cell(
+      side,
+      r.round,
+      <div style={r.round <= ghostUpTo(side) ? ghost : undefined}>
+        <CardFace card={r.cards[side]} />
+      </div>,
+    );
+
+  return (
+    <div
+      ref={scroller}
+      aria-label="Rounds this Match"
+      // Always scroll, so the scrollbar appearing never changes the height.
+      style={{ overflowX: "scroll", paddingBottom: "0.25rem" }}
+    >
+      <div style={{ display: "flex", gap: "0.25rem", width: "max-content" }}>
+        {reveals.map((r, i) => {
+          const newest = held && i === reveals.length - 1;
+          return (
+            <div
+              key={r.round}
+              style={{
+                ...column,
+                outline: newest ? "2px solid #333" : undefined,
+                padding: "0.2rem",
+              }}
+            >
+              {played(r, "opponent")}
+              <span style={{ fontSize: "0.8rem" }}>
+                R{r.round} {OUTCOME_SHORT[r.outcome]}
+              </span>
+              {played(r, "player")}
+            </div>
+          );
+        })}
+        {current && (
+          <div style={{ ...column, padding: "0.2rem" }} aria-label="This Round">
+            {cell(
+              "opponent",
+              current.round,
+              current.opponentCommitted ? (
+                <CardBack />
+              ) : (
+                <CardSlot label="Opponent" />
+              ),
+            )}
+            <span style={{ fontSize: "0.8rem" }}>
+              <strong>R{current.round}</strong>
+            </span>
+            {cell("player", current.round, <CardSlot label="Your pick" />)}
           </div>
-          <div>
-            {throwText(r.cards.player)} vs {throwText(r.cards.opponent)}
-          </div>
-        </li>
-      ))}
-    </ol>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -412,7 +437,14 @@ export function App() {
     const t = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(t);
   }, [copied]);
-  const view = privateView(run.state, "player");
+  // Held after a reveal: any key or click moves on (ADR 0003).
+  useEffect(() => {
+    if (!run.holding) return;
+    const onKey = () => setRun((r) => proceed(r));
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [run.holding]);
+  const view = run.shown;
   const { player, opponent } = view.sides;
   const matchEvents = eventsThisMatch(run.playerEvents);
   const reveals = matchEvents.filter(
@@ -434,7 +466,7 @@ export function App() {
     (e): e is RunEnded => e.type === "RunEnded",
   );
   // The engine says whether the player may act; the page never guesses.
-  const canAct = legalActions(run.state, "player").length > 0;
+  const playerCanAct = canAct(run);
 
   function startNewRun() {
     const seed = randomSeed();
@@ -445,6 +477,9 @@ export function App() {
 
   return (
     <main
+      onClick={() => {
+        if (run.holding) setRun(proceed(run));
+      }}
       style={{
         fontFamily: "system-ui, sans-serif",
         maxWidth: 760,
@@ -490,7 +525,7 @@ export function App() {
               Final Round {reveal.round}: {outcomeText}
             </span>
           )}
-          <RoundStrip reveals={reveals} />
+          <RoundField events={matchEvents} current={null} held={false} />
           <button
             type="button"
             style={{ alignSelf: "flex-start" }}
@@ -517,36 +552,30 @@ export function App() {
           </button>
         </section>
       ) : (
-        <section
-          style={{ ...band, flexDirection: "row", alignItems: "center" }}
-          aria-label="Clash"
-        >
-          {/* Opponent's Cards on top, the player's below, as at the table. */}
-          <div style={column} aria-label="Last Round">
-            {reveal ? (
+        <section style={band} aria-label="Middle field">
+          <RoundField
+            events={matchEvents}
+            held={run.holding}
+            current={
+              run.holding
+                ? null
+                : {
+                    round: view.round,
+                    opponentCommitted: opponent.committed,
+                  }
+            }
+          />
+          <div role="status" style={{ minHeight: "1.5em" }}>
+            {run.holding ? (
               <>
-                <CardFace card={reveal.cards.opponent} />
-                <span style={{ fontSize: "0.8rem" }}>
-                  R{reveal.round} {OUTCOME_SHORT[reveal.outcome]}
-                </span>
-                <CardFace card={reveal.cards.player} />
+                <strong>
+                  Round {reveal?.round}: {outcomeText}.
+                </strong>{" "}
+                Click or press any key to continue.
               </>
             ) : (
-              <>
-                <CardSlot label="" />
-                <span style={{ fontSize: "0.8rem" }}>&nbsp;</span>
-                <CardSlot label="" />
-              </>
+              `Round ${view.round}: pick a Card to commit.`
             )}
-          </div>
-          <div style={column} aria-label="This Round">
-            {opponent.committed ? <CardBack /> : <CardSlot label="Opponent" />}
-            <span style={{ fontSize: "0.8rem" }}>Round {view.round}</span>
-            <CardSlot label="Your pick" />
-          </div>
-          <div style={{ ...column, alignItems: "flex-start", flex: 1 }}>
-            <span>{outcomeText ?? "Pick a Card to commit."}</span>
-            <RoundStrip reveals={reveals} />
           </div>
         </section>
       )}
@@ -561,7 +590,7 @@ export function App() {
           <CardFace
             key={card.id}
             card={card}
-            {...(canAct && {
+            {...(playerCanAct && {
               onClick: () =>
                 setRun(
                   act(run, {
