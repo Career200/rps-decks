@@ -83,6 +83,8 @@ export type GameEvent =
     };
 
 export type SidePublicView = {
+  /** The whole Deck, in Deck order: it says nothing about the shuffle. */
+  readonly deck: readonly Card[];
   readonly hp: number;
   readonly startingHp: number;
   readonly handCount: number;

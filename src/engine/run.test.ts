@@ -32,6 +32,16 @@ const ofType = <T extends GameEvent["type"]>(
   t: T,
 ) => events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === t);
 
+/**
+ * Views and events as text, for leak checks: everything but the Decks. A Deck
+ * is public and listed in Deck order, the same whatever the shuffle or play
+ * (see "counting information"), so naming its Cards gives nothing away.
+ */
+const outsideDecks = (value: unknown) =>
+  JSON.stringify(value, (key, v: unknown) =>
+    key === "deck" || key === "decks" ? undefined : v,
+  );
+
 const throws = (cards: readonly { throw: string }[]) =>
   cards.map((c) => c.throw).sort();
 
@@ -49,12 +59,12 @@ describe("starting a Run", () => {
     expect(player.sides.opponent.handCount).toBe(3);
     expect(player.sides.player.hp).toBe(10);
     expect(player.sides.opponent.hp).toBe(8);
-    expect(JSON.stringify(player)).not.toContain('"opponent-');
+    expect(outsideDecks(player)).not.toContain('"opponent-');
 
     const opponent = privateView(state, "opponent");
     expect(throws(opponent.hand)).toEqual(["paper", "rock", "rock"]);
     expect(opponent.sides.player.handCount).toBe(3);
-    expect(JSON.stringify(opponent)).not.toContain('"player-');
+    expect(outsideDecks(opponent)).not.toContain('"player-');
   });
 });
 
@@ -68,7 +78,7 @@ describe("committing a Card", () => {
     const opponent = privateView(step.state, "opponent");
     expect(opponent.sides.player.committed).toBe(true);
     expect(opponent.sides.player.handCount).toBe(2);
-    expect(JSON.stringify(opponent)).not.toContain(cardId);
+    expect(outsideDecks(opponent)).not.toContain(cardId);
 
     const seen = eventsFor(step.events, "opponent");
     expect(seen).toEqual([
@@ -423,7 +433,7 @@ describe("the Draw pile", () => {
       expect(faceDown).toHaveLength(1);
 
       for (const viewer of SIDES) {
-        const text = JSON.stringify([
+        const text = outsideDecks([
           privateView(step.state, viewer),
           eventsFor(all, viewer),
         ]);
@@ -456,7 +466,7 @@ describe("the Draw pile", () => {
       expect(faceDown).toHaveLength(2);
 
       for (const viewer of SIDES) {
-        const text = JSON.stringify([
+        const text = outsideDecks([
           privateView(step.state, viewer),
           eventsFor(fromCycle, viewer),
         ]);
@@ -530,5 +540,56 @@ describe("a Cycle", () => {
     expect(publicView(state).round).toBe(21);
     expect(pendingSides(state).sort()).toEqual(["opponent", "player"]);
     expect(ofType(events, "CycleStarted").length).toBeGreaterThan(0);
+  });
+});
+
+describe("counting information", () => {
+  const lopsided = {
+    ...fiveCards,
+    opponentDeck: [
+      card("scissors"),
+      card("rock", 2),
+      card("rock"),
+      card("paper"),
+      card("rock"),
+    ],
+  };
+  const labels = (cards: readonly { throw: string; damage: number }[]) =>
+    cards.map((c) => `${c.throw} ${c.damage}`);
+
+  it("shows each Side's full Deck, in Deck order, in both views", () => {
+    const { state } = oneOpponentRun(lopsided);
+
+    for (const viewer of SIDES) {
+      const { sides } = privateView(state, viewer);
+      expect(labels(sides.player.deck)).toEqual([
+        "rock 1",
+        "rock 1",
+        "paper 1",
+        "paper 1",
+        "scissors 1",
+      ]);
+      expect(labels(sides.opponent.deck)).toEqual([
+        "scissors 1",
+        "rock 2",
+        "rock 1",
+        "paper 1",
+        "rock 1",
+      ]);
+    }
+  });
+
+  it("shows the same Deck whatever the seed and however the Match goes", () => {
+    const decks = (state: GameState) =>
+      SIDES.map((side) => publicView(state).sides[side].deck);
+    const seed1 = oneOpponentRun({ ...lopsided, seed: 1 }).state;
+    const seed2 = oneOpponentRun({ ...lopsided, seed: 2 }).state;
+    const later = playFirstCards(playFirstCards(seed1).state).state;
+
+    expect(privateView(seed1, "player").hand).not.toEqual(
+      privateView(seed2, "player").hand,
+    );
+    expect(decks(seed2)).toEqual(decks(seed1));
+    expect(decks(later)).toEqual(decks(seed1));
   });
 });

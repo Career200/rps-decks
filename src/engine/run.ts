@@ -126,6 +126,7 @@ export function publicView(state: GameState): PublicView {
   for (const side of SIDES) {
     const s = match.sides[side];
     sides[side] = {
+      deck: s.deck.map((c) => ({ ...c })),
       hp: s.hp,
       startingHp: s.startingHp,
       handCount: s.hand.length,

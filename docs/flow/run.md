@@ -25,7 +25,8 @@ apply action(action)
 
 ```text
 public view
-  each Side: HP, starting HP, Hand count, Draw pile count,
+  each Side: Deck (every Card, in Deck order: nothing about the shuffle),
+             HP, starting HP, Hand count, Draw pile count,
              Spent pile (play order), committed yes/no
   Round, Lineup position and length, Opponent's name
 
