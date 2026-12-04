@@ -170,10 +170,19 @@ describe("who must act, and what they may do", () => {
     expect(legalActions(after, "opponent")).toHaveLength(3);
   });
 
-  it("waits on nobody when a Side has no Card to commit", () => {
+  it("waits on nobody when the Opponent has no Card to commit", () => {
     const { state } = oneOpponentRun({ opponentDeck: [] });
 
     expect(privateView(state, "player").hand).toHaveLength(3);
+    expect(pendingSides(state)).toEqual([]);
+    expect(legalActions(state, "player")).toEqual([]);
+    expect(legalActions(state, "opponent")).toEqual([]);
+  });
+
+  it("waits on nobody when the player has no Card to commit", () => {
+    const { state } = oneOpponentRun({ playerDeck: [] });
+
+    expect(privateView(state, "opponent").hand).toHaveLength(3);
     expect(pendingSides(state)).toEqual([]);
     expect(legalActions(state, "player")).toEqual([]);
     expect(legalActions(state, "opponent")).toEqual([]);
@@ -663,6 +672,23 @@ describe("the end of a Gauntlet Run", () => {
       "MatchEnded",
       "RunEnded",
     ]);
+  });
+
+  it("waits on nobody and allows no action once the Run has ended", () => {
+    const { state } = oneOpponentRun({ opponentHp: 1 });
+    const { state: after } = playRound(state, "paper", "rock");
+
+    // Both Hands still hold Cards: the Run's end, not an empty Hand, stops play.
+    for (const side of SIDES)
+      expect(privateView(after, side).hand).toHaveLength(2);
+    expect(pendingSides(after)).toEqual([]);
+    for (const side of SIDES) {
+      expect(legalActions(after, side)).toEqual([]);
+      const cardId = privateView(after, side).hand[0]?.id ?? "";
+      expect(() =>
+        applyAction(after, { type: "commit", side, cardId }),
+      ).toThrow(IllegalActionError);
+    }
   });
 
   it("keeps the phase at round while the Match goes on", () => {

@@ -81,10 +81,12 @@ export class IllegalActionError extends Error {
 }
 
 /**
- * The Sides that must act before the game can move on. A Round needs both
- * Sides, so once either has nothing to commit, nobody is pending.
+ * The Sides that must act before the game can move on. Nobody, once the Run
+ * has ended. A Round needs both Sides, so once either has nothing to commit,
+ * nobody is pending either.
  */
 export function pendingSides(state: GameState): Side[] {
+  if (state.phase === "runEnded") return [];
   const { sides } = state.match;
   const roundPlayable = SIDES.every(
     (side) => sides[side].committed !== null || sides[side].hand.length > 0,

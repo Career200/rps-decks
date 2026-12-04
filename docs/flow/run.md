@@ -8,6 +8,7 @@ Terms are from `GLOSSARY.md`. `→ public` events go to both Sides; `→ Side` e
 
 ```text
 pending Sides
+  if the Run has ended: nobody
   if a Side has neither a commit nor a Card in Hand: nobody   # a Round needs both Sides
   else: each Side that has not committed this Round
 
