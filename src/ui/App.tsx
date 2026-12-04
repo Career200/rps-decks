@@ -614,7 +614,9 @@ export function App() {
             )}
             {counting
               ? `New Cycle in ${run.countdown}… (click or press a key to skip)`
-              : `Round ${view.round}: pick a Card to commit.`}
+              : playerCanAct
+                ? `Round ${view.round}: pick a Card to commit.`
+                : `Round ${view.round}: no Card can be committed.`}
           </div>
         </section>
       )}
