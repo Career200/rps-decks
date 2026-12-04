@@ -49,7 +49,7 @@ end of Round
   else if tied Rounds in a row = Round cap: Drawn Match
                                          # the cap never decides a winner
   if the Match ended
-    emit MatchEnded {winner, or draw}    → public
+    emit MatchEnded {winner, or Drawn Match} → public
     stop: no refill after the final Round
   Round += 1
   for each Side (player first): draw(Side, 3 − Hand size)

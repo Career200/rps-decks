@@ -117,7 +117,7 @@ describe("folding events onto a view", () => {
         const [action] = legalActions(state, side);
         if (!action) break;
         const before = privateView(state, "player");
-        const own =
+        const ownCommit =
           side === "player"
             ? (before.hand.find((c) => c.id === action.cardId) ?? null)
             : null;
@@ -125,7 +125,7 @@ describe("folding events onto a view", () => {
         state = step.state;
         steps++;
 
-        let shown = startPlayback(before, own);
+        let shown = startPlayback(before, ownCommit);
         for (const e of eventsFor(step.events, "player"))
           shown = playEvent(shown, e);
         expect(shown.view).toEqual(privateView(state, "player"));

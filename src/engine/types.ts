@@ -12,6 +12,15 @@ export type CardSpec = { readonly throw: Throw; readonly damage: number };
 /** A Card in play. `id` is unique within a Run. */
 export type Card = CardSpec & { readonly id: string };
 
+/** Copies of `cards` grouped by Throw, keeping their order within a Throw. */
+export const groupByThrow = (cards: readonly Card[]) =>
+  Object.fromEntries(
+    THROWS.map((t) => [
+      t,
+      cards.filter((c) => c.throw === t).map((c) => ({ ...c })),
+    ]),
+  ) as Record<Throw, Card[]>;
+
 export type AuthoredOpponent = {
   readonly name: string;
   readonly deck: readonly CardSpec[];

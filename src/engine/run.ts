@@ -7,10 +7,9 @@ import { freeze, produce, type Draft } from "immer";
 import { commit, startMatch, type MatchState, type StepContext } from "./match";
 import { seedRng, type Rng } from "./rng";
 import {
+  groupByThrow,
   SIDES,
-  THROWS,
   type Action,
-  type Card,
   type CardSpec,
   type GameEvent,
   type MatchOutcome,
@@ -20,7 +19,6 @@ import {
   type RunConfig,
   type RunResult,
   type Side,
-  type Throw,
 } from "./types";
 
 /** Opaque to readers: use the views. */
@@ -55,6 +53,11 @@ const DEFAULT_ROUND_CAP = 8;
 export function createRun(config: RunConfig, seed: number): StepResult {
   const opponent = config.lineup[0];
   if (!opponent) throw new Error("createRun: the Lineup is empty");
+  const roundCap = config.roundCap ?? DEFAULT_ROUND_CAP;
+  if (!Number.isInteger(roundCap) || roundCap < 1)
+    throw new Error(
+      `createRun: the Round cap must be a whole number of at least 1, not ${roundCap}`,
+    );
   const ctx: StepContext = { rng: seedRng(seed), events: [] };
   const decks = {
     player: withIds("player", config.starter.deck),
@@ -77,7 +80,7 @@ export function createRun(config: RunConfig, seed: number): StepResult {
       player: { deck: decks.player, hp: config.starter.hp },
       opponent: { deck: decks.opponent, hp: opponent.hp },
     },
-    config.roundCap ?? DEFAULT_ROUND_CAP,
+    roundCap,
   );
   // Keep our own copy: freezing the state must not freeze the caller's config.
   const state: GameState = {
@@ -147,6 +150,9 @@ function endMatch(
   state: Draft<GameState>,
   outcome: MatchOutcome,
 ) {
+  const opponent = state.config.lineup[state.lineupIndex];
+  if (!opponent)
+    throw new Error(`endMatch: no Lineup entry at ${state.lineupIndex}`);
   const result: RunResult = outcome === "player" ? "won" : "lost";
   state.phase = "runEnded";
   ctx.events.push({
@@ -154,7 +160,7 @@ function endMatch(
     audience: "public",
     result,
     opponentIndex: state.lineupIndex,
-    opponentName: state.config.lineup[state.lineupIndex]?.name ?? "",
+    opponentName: opponent.name,
   });
 }
 
@@ -168,15 +174,6 @@ export function eventsFor(
   );
 }
 
-/** Copies of `cards` grouped by Throw, keeping their order within a Throw. */
-const byThrow = (cards: readonly Card[]) =>
-  Object.fromEntries(
-    THROWS.map((t) => [
-      t,
-      cards.filter((c) => c.throw === t).map((c) => ({ ...c })),
-    ]),
-  ) as Record<Throw, Card[]>;
-
 export function publicView(state: GameState): PublicView {
   const { match } = state;
   const sides = {} as Record<Side, PublicView["sides"][Side]>;
@@ -189,7 +186,7 @@ export function publicView(state: GameState): PublicView {
       handCount: s.hand.length,
       drawPileCount: s.drawPile.length,
       spentPile: s.spentPile.map((c) => ({ ...c })),
-      spentByThrow: byThrow(s.spentPile),
+      spentByThrow: groupByThrow(s.spentPile),
       committed: s.committed !== null,
     };
   }

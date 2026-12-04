@@ -49,6 +49,7 @@ The only Run mode so far.
 ```text
 create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
            Round cap: tied Rounds in a row (default 8); seed)
+  reject a Round cap that isn't a whole number of at least 1
   RNG = seed                             # seed + actions replay the Run exactly
   Card ids: "<Side>-<index in its Deck>"
   Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
@@ -57,7 +58,7 @@ create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
   start Match(player: Starter Deck + HP, Opponent: its Deck + HP; Round cap)
   phase = Round
 
-end of Match(winner, or draw)
+end of Match(winner, or Drawn Match)
   player won: Run won; a loss or a Drawn Match: Run lost
                                          # one Opponent so far: every Match end ends the Run
   phase = Run ended

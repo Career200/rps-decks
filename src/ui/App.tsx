@@ -258,7 +258,7 @@ function cyclesSinceReveal(events: readonly GameEvent[]): Side[] {
     .flatMap((e) => (e.type === "CycleStarted" ? [e.side] : []));
 }
 
-const OUTCOME_SHORT = {
+const ROUND_RESULT_LABEL = {
   player: "Win",
   opponent: "Lose",
   tie: "Tie",
@@ -269,22 +269,22 @@ const cycleColor = "#b36b00";
 
 /** One Round's column: the Opponent's Card on top, the player's below. */
 function RoundColumn({
-  r,
+  reveal,
   ghostUpTo,
 }: {
-  r: Reveal;
+  reveal: Reveal;
   ghostUpTo: Record<Side, number>;
 }) {
   const face = (side: Side) => (
-    <div style={r.round <= ghostUpTo[side] ? ghost : undefined}>
-      <CardFace card={r.cards[side]} />
+    <div style={reveal.round <= ghostUpTo[side] ? ghost : undefined}>
+      <CardFace card={reveal.cards[side]} />
     </div>
   );
   return (
     <div style={column}>
       {face("opponent")}
       <span style={{ fontSize: "0.8rem" }}>
-        R{r.round} {OUTCOME_SHORT[r.outcome]}
+        R{reveal.round} {ROUND_RESULT_LABEL[reveal.outcome]}
       </span>
       {face("player")}
     </div>
@@ -331,12 +331,12 @@ function RoundField({
   ].sort((x, y) => x - y);
   const cycles: Reveal[][] = [[]];
   let next = 0;
-  for (const r of reveals) {
-    while (next < boundaries.length && r.round > (boundaries[next] ?? 0)) {
+  for (const reveal of reveals) {
+    while (next < boundaries.length && reveal.round > (boundaries[next] ?? 0)) {
       cycles.push([]);
       next++;
     }
-    cycles.at(-1)?.push(r);
+    cycles.at(-1)?.push(reveal);
   }
   while (next++ < boundaries.length) cycles.push([]);
   const inProgress = cycles.pop() ?? [];
@@ -397,8 +397,12 @@ function RoundField({
             alignItems: "flex-start",
           }}
         >
-          {[...inProgress].reverse().map((r) => (
-            <RoundColumn key={r.round} r={r} ghostUpTo={ghostUpTo} />
+          {[...inProgress].reverse().map((reveal) => (
+            <RoundColumn
+              key={reveal.round}
+              reveal={reveal}
+              ghostUpTo={ghostUpTo}
+            />
           ))}
           {[...earlier].reverse().map((cycle) => (
             <div
@@ -412,8 +416,12 @@ function RoundField({
                 padding: "0.2rem",
               }}
             >
-              {[...cycle].reverse().map((r) => (
-                <RoundColumn key={r.round} r={r} ghostUpTo={ghostUpTo} />
+              {[...cycle].reverse().map((reveal) => (
+                <RoundColumn
+                  key={reveal.round}
+                  reveal={reveal}
+                  ghostUpTo={ghostUpTo}
+                />
               ))}
             </div>
           ))}
@@ -614,7 +622,9 @@ export function App() {
             )}
             {counting
               ? `New Cycle in ${run.countdown}… (click or press a key to skip)`
-              : `Round ${view.round}: pick a Card to commit.`}
+              : playerCanAct
+                ? `Round ${view.round}: pick a Card to commit.`
+                : `Round ${view.round}: no Card can be committed.`}
           </div>
         </section>
       )}
