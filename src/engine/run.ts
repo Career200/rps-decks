@@ -150,6 +150,9 @@ function endMatch(
   state: Draft<GameState>,
   outcome: MatchOutcome,
 ) {
+  const opponent = state.config.lineup[state.lineupIndex];
+  if (!opponent)
+    throw new Error(`endMatch: no Lineup entry at ${state.lineupIndex}`);
   const result: RunResult = outcome === "player" ? "won" : "lost";
   state.phase = "runEnded";
   ctx.events.push({
@@ -157,7 +160,7 @@ function endMatch(
     audience: "public",
     result,
     opponentIndex: state.lineupIndex,
-    opponentName: state.config.lineup[state.lineupIndex]?.name ?? "",
+    opponentName: opponent.name,
   });
 }
 
