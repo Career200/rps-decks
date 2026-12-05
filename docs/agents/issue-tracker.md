@@ -11,6 +11,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
+- **Change acceptance criteria**: edit the issue body (`gh issue edit <number> --body-file ...`): strike the old checklist line (`~~...~~`) and add the new one under it. Then comment saying what changed and why. The body is the one place the current criteria live; comments record the history.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
