@@ -10,6 +10,8 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
+Outside the five roles, `idea` marks an unformed, for-later idea: often a title alone. It's not waiting for triage and not ready for work, so skills leave these alone. To promote one, flesh out the body, then swap `idea` for `needs-triage`.
+
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
