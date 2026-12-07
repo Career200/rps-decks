@@ -1,5 +1,7 @@
 ## Agent skills
 
+Work in this repo is driven by Matt Pocock's `mattpocock-skills` plugin (`implement-spec`, `to-tickets`, `tdd`, `retro`, `handoff`, `grill-with-docs` and the rest). Use the matching skill for each step rather than improvising one. The plugin is pinned in `.claude/settings.json` (marketplace `mattpocock/skills`, tag `v1.3.2`); cloud sessions load it from the claude.ai account, not from that file.
+
 ### Issue tracker
 
 Issues are tracked in GitHub Issues on Career200/rps-decks, using the `gh` CLI. See `docs/agents/issue-tracker.md`.
