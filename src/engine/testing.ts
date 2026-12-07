@@ -1,5 +1,5 @@
-import { createRun } from "./run";
-import type { CardSpec, Throw } from "./types";
+import { applyAction, createRun, privateView, type GameState } from "./run";
+import type { CardSpec, GameEvent, Side, Throw } from "./types";
 
 export const card = (t: Throw, damage = 1): CardSpec => ({ throw: t, damage });
 
@@ -30,4 +30,57 @@ export function oneOpponentRun({
     },
     seed,
   );
+}
+
+/** Commits the first Card of the given Throw from `side`'s Hand. */
+export function commitThrow(state: GameState, side: Side, t: Throw) {
+  const found = privateView(state, side).hand.find((c) => c.throw === t);
+  if (!found) throw new Error(`no ${t} in ${side}'s Hand`);
+  return applyAction(state, { type: "commit", side, cardId: found.id });
+}
+
+/** Plays one Round, player first, and returns the state and all events. */
+export function playRound(state: GameState, player: Throw, opponent: Throw) {
+  const a = commitThrow(state, "player", player);
+  const b = commitThrow(a.state, "opponent", opponent);
+  return { state: b.state, events: [...a.events, ...b.events] };
+}
+
+export const ofType = <T extends GameEvent["type"]>(
+  events: readonly GameEvent[],
+  t: T,
+) => events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === t);
+
+export const fiveCards = {
+  playerDeck: [
+    card("rock"),
+    card("rock"),
+    card("paper"),
+    card("paper"),
+    card("scissors"),
+  ],
+  opponentDeck: [
+    card("rock"),
+    card("rock"),
+    card("rock"),
+    card("paper"),
+    card("scissors"),
+  ],
+};
+
+/** Plays a Round with each Side's first Card in Hand. */
+export function playFirstCards(state: GameState) {
+  const pick = (s: GameState, side: Side) =>
+    privateView(s, side).hand[0]?.id ?? "";
+  const a = applyAction(state, {
+    type: "commit",
+    side: "player",
+    cardId: pick(state, "player"),
+  });
+  const b = applyAction(a.state, {
+    type: "commit",
+    side: "opponent",
+    cardId: pick(a.state, "opponent"),
+  });
+  return { state: b.state, events: [...a.events, ...b.events] };
 }
