@@ -101,6 +101,31 @@ describe("playing a step back", () => {
     expect(c.get().shown).toEqual(privateView(c.get().state, "player"));
   });
 
+  it("doesn't count down when each Cycle shuffles back a single Card", () => {
+    // The Opponent's whole Deck fits in its Hand, so every refill Cycles its
+    // one Spent Card straight back: there is nothing to count.
+    const c = createRunController(
+      {
+        starter: { deck: fiveCards.playerDeck, hp: 10 },
+        lineup: [
+          {
+            id: "a",
+            name: "A",
+            deck: [card("rock"), card("rock"), card("scissors")],
+            hp: 10,
+          },
+        ],
+      },
+      7,
+    );
+    commitFirst(c);
+    commitFirst(c);
+
+    expect(count(c.get().playerEvents, "CycleStarted")).toBe(2);
+    expect(c.get().countdown).toBeNull();
+    expect(canAct(c.get())).toBe(true);
+  });
+
   it("lets the player skip the countdown", () => {
     const c = createRunController(FIVE_CARDS, 7);
     commitFirst(c);

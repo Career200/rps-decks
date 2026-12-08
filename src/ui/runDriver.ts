@@ -19,9 +19,10 @@ import { playEvent, startPlayback, type Playback } from "./playback";
 /**
  * Drives a Run for the page, and paces it (ADR 0003). Each step's events for
  * the player are played back one at a time onto the shown view. When a step
- * starts a Cycle, playback pauses after the Round's reveal for a 3-2-1
- * countdown, which the player may skip. After each Match's end, playback
- * waits until the player continues. Once a step has played out, the
+ * starts a Cycle of more than one Card, playback pauses after the Round's
+ * reveal for a 3-2-1 countdown, which the player may skip. After each
+ * Match's end, playback waits until the player continues. Once a step has
+ * played out, the
  * shown view is the real one again and the Opponent's Strategy commits.
  * The page reads only what `RunDriver` exposes.
  */
@@ -116,12 +117,20 @@ const COUNTDOWN = 3;
 
 /**
  * Whether to count down after playing `e`: it ends a Round's reveal (with its
- * Damage), and the rest of the step starts a Cycle on either Side.
+ * Damage), and the rest of the step starts a Cycle on either Side that
+ * shuffles back more than one Card. A one-Card Cycle comes straight back the
+ * same, so there is nothing to see before it.
  */
-const countsDownAfter = (e: GameEvent, rest: readonly GameEvent[]) =>
+const countsDownAfter = (
+  e: GameEvent,
+  rest: readonly GameEvent[],
+  view: PrivateView,
+) =>
   (e.type === "RoundRevealed" || e.type === "DamageDealt") &&
   rest[0]?.type !== "DamageDealt" &&
-  rest.some((x) => x.type === "CycleStarted");
+  rest.some(
+    (x) => x.type === "CycleStarted" && view.sides[x.side].spentPile.length > 1,
+  );
 
 /**
  * Plays queued events until a countdown or the end of the queue. At the end
@@ -140,7 +149,7 @@ function advance(run: Driver): Driver {
         playback,
         shown: playback.view,
         playerEvents: [...current.playerEvents, e],
-        countdown: countsDownAfter(e, rest) ? COUNTDOWN : null,
+        countdown: countsDownAfter(e, rest, playback.view) ? COUNTDOWN : null,
         atMatchEnd: e.type === "MatchEnded",
       };
       continue;

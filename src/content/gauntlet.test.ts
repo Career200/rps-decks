@@ -3,7 +3,7 @@ import { card } from "../engine/testing";
 import { GAUNTLET, parseRunConfig } from "./gauntlet";
 
 describe("the default Gauntlet", () => {
-  it("is the Starter Deck and Lineup from ticket #22", () => {
+  it("is the Starter Deck and Lineup from ticket #22, with a 3-Card Pebble Kid", () => {
     expect(GAUNTLET).toEqual({
       starter: {
         deck: [
@@ -19,12 +19,8 @@ describe("the default Gauntlet", () => {
         {
           id: "pebble-kid",
           name: "Pebble Kid",
-          deck: [
-            card("rock"),
-            card("rock"),
-            card("scissors"),
-            card("scissors"),
-          ],
+          // Its whole Deck fits in a Hand: it always holds all of it.
+          deck: [card("rock"), card("rock"), card("scissors")],
           hp: 3,
           habits: [],
         },

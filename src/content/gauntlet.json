@@ -16,7 +16,6 @@
       "deck": [
         { "throw": "rock", "damage": 1 },
         { "throw": "rock", "damage": 1 },
-        { "throw": "scissors", "damage": 1 },
         { "throw": "scissors", "damage": 1 }
       ],
       "hp": 3,

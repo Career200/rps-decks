@@ -9,6 +9,7 @@ import {
 } from "react";
 import { GAUNTLET } from "../content/gauntlet";
 import {
+  SIDES,
   THROWS,
   type CardSpec,
   type GameEvent,
@@ -271,12 +272,23 @@ function eventsThisMatch(events: readonly GameEvent[]) {
   return events.slice(start + 1);
 }
 
-/** The Sides whose Cycle started after the last reveal, in event order. */
+/**
+ * The Sides whose Cycle started after the last reveal and shuffled back more
+ * than one Card, in event order. A one-Card Cycle (a Deck that fits in a
+ * Hand) brings the same Card straight back, so it isn't announced. Each
+ * reveal puts one Card on each Spent pile, and a Cycle empties it.
+ */
 function cyclesSinceReveal(events: readonly GameEvent[]): Side[] {
   const last = lastIndexOf(events, "RoundRevealed");
-  return events
-    .slice(last + 1)
-    .flatMap((e) => (e.type === "CycleStarted" ? [e.side] : []));
+  const spent: Record<Side, number> = { player: 0, opponent: 0 };
+  const cycles: Side[] = [];
+  events.forEach((e, i) => {
+    if (e.type === "RoundRevealed") for (const side of SIDES) spent[side]++;
+    if (e.type !== "CycleStarted") return;
+    if (i > last && spent[e.side] > 1) cycles.push(e.side);
+    spent[e.side] = 0;
+  });
+  return cycles;
 }
 
 const ROUND_RESULT_LABEL = {
