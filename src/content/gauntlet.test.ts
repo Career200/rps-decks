@@ -104,6 +104,11 @@ describe("reading a Run config from data", () => {
       /Damage/,
     ],
     ["an empty Lineup", (d) => (d.lineup = []), /Lineup/],
+    [
+      "an empty Deck",
+      (d) => (d.lineup = [{ ...opponent(), deck: [] }]),
+      /empty Deck/,
+    ],
   ])("rejects %s", (_, spoil, message) => {
     const data = valid();
     spoil(data);

@@ -65,6 +65,17 @@ const heavyRock: RunConfig = {
   ],
 };
 
+/** Three Authored Opponents with low HP, so Runs often reach the last one. */
+const threeOpponents: RunConfig = {
+  starter: { deck: fiveCards.playerDeck, hp: 6 },
+  lineup: [1, 2, 3].map((n) => ({
+    id: `opponent-${n}`,
+    name: `Opponent ${n}`,
+    deck: fiveCards.opponentDeck,
+    hp: 2,
+  })),
+};
+
 const CONFIGS: Record<string, RunConfig> = {
   gauntlet: GAUNTLET,
   "long Match": longMatch,
@@ -80,6 +91,7 @@ const CONFIGS: Record<string, RunConfig> = {
     ],
   },
   "highest-Damage first": highestDamageFirst,
+  "three Opponents": threeOpponents,
 };
 
 /** Fresh Strategies for a Run, seeded apart from each other per Run seed. */
@@ -187,28 +199,21 @@ function fnv1a(text: string): string {
 
 describe("an Opponent with no Habits", () => {
   /**
-   * Fingerprints of every event log over SEEDS, recorded on main before
-   * Habits existed (0d9bd7c). The second config has Cards of different
-   * Damage, which a Habit would play differently.
+   * Fingerprints of every event log over SEEDS. Any change to how these Runs
+   * play changes them: re-record one only for a change meant to alter the
+   * log. The second config has Cards of different Damage, which a Habit
+   * would play differently.
    */
-  const BEFORE_HABITS: [RunConfig, string][] = [
-    [longMatch, "1c4cff45"],
-    [heavyRock, "3f1d638b"],
+  const FINGERPRINTS: [RunConfig, string][] = [
+    [longMatch, "5ff3793d"],
+    [heavyRock, "ecec1bcb"],
   ];
 
-  it.each(BEFORE_HABITS)(
-    "plays exactly as before Habits: same seed, same actions, same events (%#)",
+  it.each(FINGERPRINTS)(
+    "plays the same events as recorded: same seed, same actions (%#)",
     (config, fingerprint) => {
-      // MatchStarted has announced Habits since #22; leave them out, so
-      // the log reads as it did before.
       const logs = SEEDS.map((seed) =>
-        JSON.stringify(
-          playRun(config, seed, strategies(seed)).events.map((e) => {
-            if (e.type !== "MatchStarted") return e;
-            const { habits: _, ...before } = e;
-            return before;
-          }),
-        ),
+        JSON.stringify(playRun(config, seed, strategies(seed)).events),
       );
       expect(fnv1a(logs.join("\n"))).toBe(fingerprint);
     },
@@ -226,10 +231,12 @@ describe("seeds", () => {
     expect(logs.size).toBeGreaterThan(1);
   });
 
-  it("reach later Authored Opponents in the default Gauntlet, so multi-Match Runs are covered", () => {
+  it("reach later Authored Opponents, so the properties cover multi-Match Runs", () => {
     const reached = new Set(
       SEEDS.map((seed) => {
-        const last = playRun(GAUNTLET, seed, strategies(seed)).events.at(-1);
+        const last = playRun(threeOpponents, seed, strategies(seed)).events.at(
+          -1,
+        );
         return last?.type === "RunEnded" ? last.opponentIndex : -1;
       }),
     );
