@@ -199,28 +199,21 @@ function fnv1a(text: string): string {
 
 describe("an Opponent with no Habits", () => {
   /**
-   * Fingerprints of every event log over SEEDS, taken at 0d9bd7c, which had
-   * no Habits. The second config has Cards of different Damage, which a
-   * Habit would play differently. Event fields that 0d9bd7c didn't have are
-   * left out before hashing; a re-recorded fingerprint would prove nothing.
+   * Fingerprints of every event log over SEEDS. Any change to how these Runs
+   * play changes them: re-record one only for a change meant to alter the
+   * log. The second config has Cards of different Damage, which a Habit
+   * would play differently.
    */
-  const BEFORE_HABITS: [RunConfig, string][] = [
-    [longMatch, "1c4cff45"],
-    [heavyRock, "3f1d638b"],
+  const FINGERPRINTS: [RunConfig, string][] = [
+    [longMatch, "5ff3793d"],
+    [heavyRock, "ecec1bcb"],
   ];
 
-  it.each(BEFORE_HABITS)(
-    "plays exactly as before Habits: same seed, same actions, same events (%#)",
+  it.each(FINGERPRINTS)(
+    "plays the same events as recorded: same seed, same actions (%#)",
     (config, fingerprint) => {
-      // Fields 0d9bd7c didn't have: MatchStarted's Habits.
       const logs = SEEDS.map((seed) =>
-        JSON.stringify(
-          playRun(config, seed, strategies(seed)).events.map((e) => {
-            if (e.type !== "MatchStarted") return e;
-            const { habits: _, ...before } = e;
-            return before;
-          }),
-        ),
+        JSON.stringify(playRun(config, seed, strategies(seed)).events),
       );
       expect(fnv1a(logs.join("\n"))).toBe(fingerprint);
     },

@@ -32,8 +32,10 @@ function cardSpec(x: unknown, where: string): CardSpec {
   return { throw: t, damage: positiveWhole(x.damage, where, "Damage") };
 }
 
-const deck = (x: unknown, where: string) =>
-  list(x, where).map((c, i) => cardSpec(c, `${where}[${i}]`));
+function deck(x: unknown, where: string): CardSpec[] {
+  const cards = list(x, where).map((c, i) => cardSpec(c, `${where}[${i}]`));
+  return cards.length > 0 ? cards : fail(where, "an empty Deck");
+}
 
 function opponent(x: unknown, where: string): AuthoredOpponent {
   if (!isRecord(x)) return fail(where, "should be an Authored Opponent");
