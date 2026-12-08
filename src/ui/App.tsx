@@ -12,6 +12,7 @@ import {
   THROWS,
   type CardSpec,
   type GameEvent,
+  type Habit,
   type Side,
   type SidePublicView,
 } from "../engine";
@@ -151,6 +152,11 @@ function deckLine(deck: readonly CardSpec[]) {
   return [...counts].map(([label, n]) => `${label} ×${n}`).join(" · ");
 }
 
+/** A Habit as short text for the page. */
+const HABIT_TEXT: Record<Habit, string> = {
+  highestDamageFirst: "always plays a highest-Damage Card",
+};
+
 /**
  * One Side's zone. The strip reads Draw pile | Hand; played Cards are on the
  * middle field. The Opponent's zone mirrors the player's, like two players at
@@ -182,6 +188,11 @@ function Zone({
       <div style={{ fontSize: "0.85rem" }} title="Deck">
         Deck: {deckLine(side.deck)}
       </div>
+      {side.habits.length > 0 && (
+        <div style={{ fontSize: "0.85rem" }} title="Habits">
+          Habits: {side.habits.map((h) => HABIT_TEXT[h]).join(" · ")}
+        </div>
+      )}
     </div>
   );
   // A fixed slot: the Cycle message never changes the layout.

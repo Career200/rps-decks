@@ -32,9 +32,9 @@ describe("playRun", () => {
       opponent: [],
     };
     const recording = (side: Side, inner: Strategy): Strategy => ({
-      commit(view, events) {
+      commit(view, events, legal) {
         calls[side].push({ view, events: [...events] });
-        return inner.commit(view, events);
+        return inner.commit(view, events, legal);
       },
     });
 

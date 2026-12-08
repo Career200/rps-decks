@@ -1,5 +1,5 @@
 import { applyAction, createRun, privateView, type GameState } from "./run";
-import type { Card, CardSpec, GameEvent, Side, Throw } from "./types";
+import type { Card, CardSpec, GameEvent, Habit, Side, Throw } from "./types";
 
 export const card = (t: Throw, damage = 1): CardSpec => ({ throw: t, damage });
 
@@ -12,6 +12,7 @@ export function oneOpponentRun({
   opponentDeck = [card("rock"), card("rock"), card("rock")],
   playerHp = 10,
   opponentHp = 8,
+  opponentHabits,
   roundCap,
   seed = 1,
 }: {
@@ -19,13 +20,21 @@ export function oneOpponentRun({
   opponentDeck?: CardSpec[];
   playerHp?: number;
   opponentHp?: number;
+  opponentHabits?: Habit[];
   roundCap?: number;
   seed?: number;
 } = {}) {
   return createRun(
     {
       starter: { deck: playerDeck, hp: playerHp },
-      lineup: [{ name: "Test Opponent", deck: opponentDeck, hp: opponentHp }],
+      lineup: [
+        {
+          name: "Test Opponent",
+          deck: opponentDeck,
+          hp: opponentHp,
+          ...(opponentHabits === undefined ? {} : { habits: opponentHabits }),
+        },
+      ],
       ...(roundCap === undefined ? {} : { roundCap }),
     },
     seed,

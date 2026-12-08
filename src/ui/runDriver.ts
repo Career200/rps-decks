@@ -139,7 +139,11 @@ function advance(run: Driver): Driver {
     const view = privateView(current.state, "opponent");
     current = step(
       current,
-      current.opponent.commit(view, current.opponentEvents),
+      current.opponent.commit(
+        view,
+        current.opponentEvents,
+        legalActions(current.state, "opponent"),
+      ),
       null,
     );
   }
