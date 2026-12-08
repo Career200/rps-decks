@@ -21,7 +21,14 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 /** Configs with Cycles and tied Rounds, so the properties see both. */
 const longMatch: RunConfig = {
   starter: { deck: fiveCards.playerDeck, hp: 30 },
-  lineup: [{ name: "Test Opponent", deck: fiveCards.opponentDeck, hp: 30 }],
+  lineup: [
+    {
+      id: "test-opponent",
+      name: "Test Opponent",
+      deck: fiveCards.opponentDeck,
+      hp: 30,
+    },
+  ],
   roundCap: 4,
 };
 
@@ -29,6 +36,7 @@ const highestDamageFirst: RunConfig = {
   starter: { deck: fiveCards.playerDeck, hp: 12 },
   lineup: [
     {
+      id: "test-opponent",
       name: "Test Opponent",
       deck: [
         card("rock", 2),
@@ -49,6 +57,7 @@ const heavyRock: RunConfig = {
   starter: { deck: [card("rock"), card("paper", 2)], hp: 6 },
   lineup: [
     {
+      id: "test-opponent",
       name: "Test Opponent",
       deck: [card("scissors"), card("rock", 2), card("paper"), card("rock")],
       hp: 6,
@@ -63,6 +72,7 @@ const CONFIGS: Record<string, RunConfig> = {
     starter: { deck: [card("rock"), card("paper", 2)], hp: 6 },
     lineup: [
       {
+        id: "test-opponent",
         name: "Test Opponent",
         deck: [card("scissors"), card("rock"), card("paper"), card("rock")],
         hp: 6,
@@ -88,12 +98,17 @@ describe.each(Object.entries(CONFIGS))("over many seeds, %s", (_, config) => {
           steps++;
           for (const owner of SIDES) {
             // A Card revealed earlier in this step may be back in a Hand or
-            // the Draw pile after a Cycle. Naming it before the Cycle gives
-            // nothing away, so only what comes from the Cycle on may not.
-            const cycle = events
-              .map((e) => e.type === "CycleStarted" && e.side === owner)
+            // the Draw pile after a Cycle, and Card ids repeat in the next
+            // Match. Naming a Card before the Cycle or the new Match gives
+            // nothing away, so only what comes from there on may not.
+            const restart = events
+              .map(
+                (e) =>
+                  (e.type === "CycleStarted" && e.side === owner) ||
+                  e.type === "MatchStarted",
+              )
               .lastIndexOf(true);
-            const fromCycle = events.slice(Math.max(cycle, 0));
+            const fromCycle = events.slice(Math.max(restart, 0));
             const own = privateView(state, owner);
             for (const viewer of SIDES) {
               const secret = [
@@ -184,8 +199,16 @@ describe("an Opponent with no Habits", () => {
   it.each(BEFORE_HABITS)(
     "plays exactly as before Habits: same seed, same actions, same events (%#)",
     (config, fingerprint) => {
+      // MatchStarted has announced Habits since #22; leave them out, so
+      // the log reads as it did before.
       const logs = SEEDS.map((seed) =>
-        JSON.stringify(playRun(config, seed, strategies(seed)).events),
+        JSON.stringify(
+          playRun(config, seed, strategies(seed)).events.map((e) => {
+            if (e.type !== "MatchStarted") return e;
+            const { habits: _, ...before } = e;
+            return before;
+          }),
+        ),
       );
       expect(fnv1a(logs.join("\n"))).toBe(fingerprint);
     },
@@ -201,5 +224,16 @@ describe("seeds", () => {
       ),
     );
     expect(logs.size).toBeGreaterThan(1);
+  });
+
+  it("reach later Authored Opponents in the default Gauntlet, so multi-Match Runs are covered", () => {
+    const reached = new Set(
+      SEEDS.map((seed) => {
+        const last = playRun(GAUNTLET, seed, strategies(seed)).events.at(-1);
+        return last?.type === "RunEnded" ? last.opponentIndex : -1;
+      }),
+    );
+    expect(reached).toContain(1);
+    expect(reached).toContain(2);
   });
 });

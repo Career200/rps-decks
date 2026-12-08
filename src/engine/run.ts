@@ -3,7 +3,7 @@
  * look inside a GameState; they go through a Side's view and filtered events.
  * The Run mode here is the Gauntlet; the Match itself is played by ./match.
  */
-import { freeze, produce, type Draft } from "immer";
+import { castDraft, freeze, produce, type Draft } from "immer";
 import {
   commit,
   committableCards,
@@ -57,41 +57,15 @@ const withIds = (side: Side, deck: readonly CardSpec[]) =>
 const DEFAULT_ROUND_CAP = 8;
 
 export function createRun(config: RunConfig, seed: number): StepResult {
-  const opponent = config.lineup[0];
-  if (!opponent) throw new Error("createRun: the Lineup is empty");
+  if (config.lineup.length === 0)
+    throw new Error("createRun: the Lineup is empty");
   const roundCap = config.roundCap ?? DEFAULT_ROUND_CAP;
   if (!Number.isInteger(roundCap) || roundCap < 1)
     throw new Error(
       `createRun: the Round cap must be a whole number of at least 1, not ${roundCap}`,
     );
   const ctx: StepContext = { rng: seedRng(seed), events: [] };
-  const decks = {
-    player: withIds("player", config.starter.deck),
-    opponent: withIds("opponent", opponent.deck),
-  };
-  ctx.events.push({
-    type: "MatchStarted",
-    audience: "public",
-    opponentIndex: 0,
-    opponentName: opponent.name,
-    decks: {
-      player: decks.player.map(specOf),
-      opponent: decks.opponent.map(specOf),
-    },
-    startingHp: { player: config.starter.hp, opponent: opponent.hp },
-  });
-  const match = startMatch(
-    ctx,
-    {
-      player: { deck: decks.player, hp: config.starter.hp, habits: [] },
-      opponent: {
-        deck: decks.opponent,
-        hp: opponent.hp,
-        habits: opponent.habits ?? [],
-      },
-    },
-    roundCap,
-  );
+  const match = startNextMatch(ctx, config, 0, roundCap);
   // Keep our own copy: freezing the state must not freeze the caller's config.
   const state: GameState = {
     rng: ctx.rng,
@@ -101,6 +75,49 @@ export function createRun(config: RunConfig, seed: number): StepResult {
     phase: "round",
   };
   return { state: freeze(state, true), events: freeze(ctx.events, true) };
+}
+
+/**
+ * Announces and starts a fresh Match against the Authored Opponent at
+ * `index` in the Lineup: full HP, a shuffled Deck and empty piles.
+ */
+function startNextMatch(
+  ctx: StepContext,
+  config: RunConfig,
+  index: number,
+  roundCap: number,
+): MatchState {
+  const opponent = config.lineup[index];
+  if (!opponent) throw new Error(`startNextMatch: no Lineup entry at ${index}`);
+  const decks = {
+    player: withIds("player", config.starter.deck),
+    opponent: withIds("opponent", opponent.deck),
+  };
+  const habits = { player: [], opponent: [...(opponent.habits ?? [])] };
+  ctx.events.push({
+    type: "MatchStarted",
+    audience: "public",
+    opponentIndex: index,
+    opponentName: opponent.name,
+    decks: {
+      player: decks.player.map(specOf),
+      opponent: decks.opponent.map(specOf),
+    },
+    startingHp: { player: config.starter.hp, opponent: opponent.hp },
+    habits,
+  });
+  return startMatch(
+    ctx,
+    {
+      player: { deck: decks.player, hp: config.starter.hp, habits: [] },
+      opponent: {
+        deck: decks.opponent,
+        hp: opponent.hp,
+        habits: habits.opponent,
+      },
+    },
+    roundCap,
+  );
 }
 
 export class IllegalActionError extends Error {
@@ -152,14 +169,23 @@ export function applyAction(state: GameState, action: Action): StepResult {
 }
 
 /**
- * What a Match's result means in the Gauntlet. A Drawn Match counts as a
- * loss. With one Authored Opponent so far, every Match end ends the Run.
+ * What a Match's result means in the Gauntlet. A win moves on to the next
+ * Authored Opponent; a loss or a Drawn Match ends the Run as lost, and a win
+ * over the last Authored Opponent ends it as won.
  */
 function endMatch(
   ctx: StepContext,
   state: Draft<GameState>,
   outcome: MatchOutcome,
 ) {
+  const next = state.lineupIndex + 1;
+  if (outcome === "player" && next < state.config.lineup.length) {
+    state.match = castDraft(
+      startNextMatch(ctx, state.config, next, state.match.roundCap),
+    );
+    state.lineupIndex = next;
+    return;
+  }
   const opponent = state.config.lineup[state.lineupIndex];
   if (!opponent)
     throw new Error(`endMatch: no Lineup entry at ${state.lineupIndex}`);

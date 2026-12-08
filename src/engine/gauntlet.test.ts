@@ -8,7 +8,13 @@ import {
   privateView,
   publicView,
 } from "./run";
-import { oneOpponentRun, playRound, ofType } from "./testing";
+import {
+  card,
+  oneOpponentRun,
+  ofType,
+  playRound,
+  twoOpponentRun,
+} from "./testing";
 import { SIDES, type GameEvent } from "./types";
 
 describe("the end of a Gauntlet Run", () => {
@@ -83,5 +89,52 @@ describe("the end of a Gauntlet Run", () => {
 
     expect(publicView(state).phase).toBe("round");
     expect(publicView(after).phase).toBe("round");
+  });
+});
+
+describe("moving through the Lineup", () => {
+  it("starts a fresh Match against the next Authored Opponent after a win", () => {
+    const { state } = twoOpponentRun({ playerHp: 10 });
+    // The player takes 1 Damage first, so a fresh Match must restore full HP.
+    const lost = playRound(state, "scissors", "rock");
+    const { state: after, events } = playRound(lost.state, "paper", "rock");
+
+    const types = events.map((e) => e.type);
+    expect(types[types.indexOf("MatchEnded") + 1]).toBe("MatchStarted");
+    expect(ofType(events, "MatchStarted")).toEqual([
+      {
+        type: "MatchStarted",
+        audience: "public",
+        opponentIndex: 1,
+        opponentName: "Second",
+        decks: {
+          player: [card("rock"), card("paper"), card("scissors")],
+          opponent: [card("scissors", 2), card("scissors"), card("scissors")],
+        },
+        startingHp: { player: 10, opponent: 2 },
+        habits: { player: [], opponent: ["highestDamageFirst"] },
+      },
+    ]);
+    const view = publicView(after);
+    expect(view.phase).toBe("round");
+    expect(view.round).toBe(1);
+    expect(view.lineup).toEqual({
+      position: 1,
+      length: 2,
+      opponentName: "Second",
+    });
+    for (const side of SIDES) {
+      const s = view.sides[side];
+      expect(s.hp).toBe(s.startingHp);
+      expect(s.spentPile).toEqual([]);
+      expect(s.handCount).toBe(3);
+      expect(s.drawPileCount).toBe(0);
+      expect(s.committed).toBe(false);
+    }
+    expect(view.sides.player.hp).toBe(10);
+    expect(view.sides.opponent.hp).toBe(2);
+    expect(view.sides.opponent.habits).toEqual(["highestDamageFirst"]);
+    expect(ofType(events, "RunEnded")).toEqual([]);
+    expect(pendingSides(after)).toEqual(["player", "opponent"]);
   });
 });

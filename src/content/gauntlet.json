@@ -1,0 +1,50 @@
+{
+  "starter": {
+    "deck": [
+      { "throw": "rock", "damage": 1 },
+      { "throw": "rock", "damage": 1 },
+      { "throw": "paper", "damage": 1 },
+      { "throw": "paper", "damage": 1 },
+      { "throw": "scissors", "damage": 1 }
+    ],
+    "hp": 10
+  },
+  "lineup": [
+    {
+      "id": "pebble-kid",
+      "name": "Pebble Kid",
+      "deck": [
+        { "throw": "rock", "damage": 1 },
+        { "throw": "rock", "damage": 1 },
+        { "throw": "scissors", "damage": 1 }
+      ],
+      "hp": 3,
+      "habits": []
+    },
+    {
+      "id": "paper-cut",
+      "name": "Paper Cut",
+      "deck": [
+        { "throw": "rock", "damage": 1 },
+        { "throw": "rock", "damage": 1 },
+        { "throw": "scissors", "damage": 1 },
+        { "throw": "paper", "damage": 2 }
+      ],
+      "hp": 6,
+      "habits": ["highestDamageFirst"]
+    },
+    {
+      "id": "long-shuffle",
+      "name": "Long Shuffle",
+      "deck": [
+        { "throw": "paper", "damage": 2 },
+        { "throw": "rock", "damage": 2 },
+        { "throw": "scissors", "damage": 1 },
+        { "throw": "scissors", "damage": 1 },
+        { "throw": "scissors", "damage": 1 }
+      ],
+      "hp": 9,
+      "habits": []
+    }
+  ]
+}

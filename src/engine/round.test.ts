@@ -211,7 +211,7 @@ describe("who must act, and what they may do", () => {
     const deck = [card("rock"), card("paper"), card("scissors")];
     const config = {
       starter: { deck, hp: 10 },
-      lineup: [{ name: "X", deck: [...deck], hp: 8 }],
+      lineup: [{ id: "x", name: "X", deck: [...deck], hp: 8 }],
     };
     createRun(config, 1);
 

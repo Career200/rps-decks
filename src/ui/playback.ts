@@ -51,6 +51,7 @@ export function playEvent(playback: Playback, e: GameEvent): Playback {
           s.deck = [...e.decks[side]];
           s.hp = e.startingHp[side];
           s.startingHp = e.startingHp[side];
+          s.habits = [...e.habits[side]];
           s.handCount = 0;
           s.drawPileCount = e.decks[side].length;
           s.spentPile = [];

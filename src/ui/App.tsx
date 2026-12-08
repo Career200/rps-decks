@@ -9,6 +9,7 @@ import {
 } from "react";
 import { GAUNTLET } from "../content/gauntlet";
 import {
+  SIDES,
   THROWS,
   type CardSpec,
   type GameEvent,
@@ -239,6 +240,16 @@ type Reveal = Extract<GameEvent, { type: "RoundRevealed" }>;
 type MatchEnded = Extract<GameEvent, { type: "MatchEnded" }>;
 type RunEnded = Extract<GameEvent, { type: "RunEnded" }>;
 
+/** How many Authored Opponents come after this one. */
+function LineupLeft({ left }: { left: number }) {
+  return (
+    <span style={{ opacity: 0.7 }}>
+      {" · "}
+      {left === 0 ? "last Opponent" : `${left} more to go`}
+    </span>
+  );
+}
+
 const MATCH_RESULT: Record<
   MatchEnded["outcome"],
   (opponentName: string) => string
@@ -261,12 +272,23 @@ function eventsThisMatch(events: readonly GameEvent[]) {
   return events.slice(start + 1);
 }
 
-/** The Sides whose Cycle started after the last reveal, in event order. */
+/**
+ * The Sides whose Cycle started after the last reveal and shuffled back more
+ * than one Card, in event order. A one-Card Cycle (a Deck that fits in a
+ * Hand) brings the same Card straight back, so it isn't announced. Each
+ * reveal puts one Card on each Spent pile, and a Cycle empties it.
+ */
 function cyclesSinceReveal(events: readonly GameEvent[]): Side[] {
   const last = lastIndexOf(events, "RoundRevealed");
-  return events
-    .slice(last + 1)
-    .flatMap((e) => (e.type === "CycleStarted" ? [e.side] : []));
+  const spent: Record<Side, number> = { player: 0, opponent: 0 };
+  const cycles: Side[] = [];
+  events.forEach((e, i) => {
+    if (e.type === "RoundRevealed") for (const side of SIDES) spent[side]++;
+    if (e.type !== "CycleStarted") return;
+    if (i > last && spent[e.side] > 1) cycles.push(e.side);
+    spent[e.side] = 0;
+  });
+  return cycles;
 }
 
 const ROUND_RESULT_LABEL = {
@@ -490,8 +512,6 @@ export function App() {
   );
   const run = useSyncExternalStore(controller.subscribe, controller.get);
   const [copied, setCopied] = useState(false);
-  // The end-of-Match screen shows until the player moves on to the Run's end.
-  const [matchEndSeen, setMatchEndSeen] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(false), 2000);
@@ -533,7 +553,6 @@ export function App() {
     const seed = randomSeed();
     showSeedInUrl(seed);
     controller.restart(seed);
-    setMatchEndSeen(false);
   }
 
   return (
@@ -554,6 +573,7 @@ export function App() {
         <span>
           Opponent {view.lineup.position + 1}/{view.lineup.length}:{" "}
           {view.lineup.opponentName}
+          <LineupLeft left={view.lineup.length - view.lineup.position - 1} />
         </span>
         <span style={row}>
           Seed {run.seed}
@@ -579,7 +599,7 @@ export function App() {
         ))}
       />
 
-      {matchEnded && !matchEndSeen ? (
+      {matchEnded && run.atMatchEnd ? (
         <section style={band} aria-label="End of Match">
           <strong role="status">
             {MATCH_RESULT[matchEnded.outcome](view.lineup.opponentName)}
@@ -593,7 +613,7 @@ export function App() {
           <button
             type="button"
             style={{ alignSelf: "flex-start" }}
-            onClick={() => setMatchEndSeen(true)}
+            onClick={controller.continueRun}
           >
             Continue
           </button>
