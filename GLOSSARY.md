@@ -119,7 +119,7 @@ A public trait of an Authored Opponent that limits which Card it commits when it
 _Avoid_: Personality, behaviour, modifier, tell
 
 **Lineup**:
-The fixed, ordered list of Authored Opponents in a Gauntlet. Each Match the player wins moves them on to the next Authored Opponent, in a fresh Match: full HP, a shuffled Deck and empty piles. Beating the last one wins the Run.
+The fixed, ordered list of Authored Opponents in a Gauntlet. After each Match the player wins (and its Reward), they face the next Authored Opponent in a fresh Match: full HP, a shuffled Deck and empty piles. Beating the last one wins the Run.
 _Avoid_: Ladder, stages
 
 **Starter Deck**:

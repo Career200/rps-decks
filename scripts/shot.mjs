@@ -111,7 +111,9 @@ try {
       await shoot(`r${round}-match-end`);
       await evaluate(`(() => {
         const end = document.querySelector('[aria-label="End of Match"]');
-        [...end.querySelectorAll("button")].at(-1).click();
+        [...end.querySelectorAll("button")]
+          .find((b) => b.textContent === "Continue")
+          .click();
       })()`);
       await wait(250);
       await shoot(`r${round}-after-match-end`);

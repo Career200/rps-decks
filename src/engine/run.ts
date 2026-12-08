@@ -65,7 +65,7 @@ export function createRun(config: RunConfig, seed: number): StepResult {
       `createRun: the Round cap must be a whole number of at least 1, not ${roundCap}`,
     );
   const ctx: StepContext = { rng: seedRng(seed), events: [] };
-  const match = startNextMatch(ctx, config, 0);
+  const match = startNextMatch(ctx, config, 0, roundCap);
   // Keep our own copy: freezing the state must not freeze the caller's config.
   const state: GameState = {
     rng: ctx.rng,
@@ -85,6 +85,7 @@ function startNextMatch(
   ctx: StepContext,
   config: RunConfig,
   index: number,
+  roundCap: number,
 ): MatchState {
   const opponent = config.lineup[index];
   if (!opponent) throw new Error(`startNextMatch: no Lineup entry at ${index}`);
@@ -115,7 +116,7 @@ function startNextMatch(
         habits: habits.opponent,
       },
     },
-    config.roundCap ?? DEFAULT_ROUND_CAP,
+    roundCap,
   );
 }
 
@@ -179,7 +180,9 @@ function endMatch(
 ) {
   const next = state.lineupIndex + 1;
   if (outcome === "player" && next < state.config.lineup.length) {
-    state.match = castDraft(startNextMatch(ctx, state.config, next));
+    state.match = castDraft(
+      startNextMatch(ctx, state.config, next, state.match.roundCap),
+    );
     state.lineupIndex = next;
     return;
   }

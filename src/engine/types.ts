@@ -26,6 +26,7 @@ export const groupByThrow = (cards: readonly Card[]) =>
  * commit. `highestDamageFirst`: only its highest-Damage Cards in Hand.
  */
 export type Habit = "highestDamageFirst";
+export const HABITS: readonly Habit[] = ["highestDamageFirst"];
 
 export type AuthoredOpponent = {
   /** Stable across releases: it will key the Opponent's strings (i18n). */

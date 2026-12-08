@@ -150,11 +150,11 @@ function refill(ctx: StepContext, match: MatchState, side: Side) {
 export function committableCards(match: MatchState, side: Side): Card[] {
   const s = match.sides[side];
   let cards = s.hand;
-  for (const habit of s.habits) cards = HABITS[habit](cards);
+  for (const habit of s.habits) cards = NARROW_BY_HABIT[habit](cards);
   return cards;
 }
 
-const HABITS: Record<Habit, (hand: Card[]) => Card[]> = {
+const NARROW_BY_HABIT: Record<Habit, (hand: Card[]) => Card[]> = {
   highestDamageFirst(hand) {
     const top = Math.max(...hand.map((c) => c.damage));
     return hand.filter((c) => c.damage === top);

@@ -1,13 +1,11 @@
 import {
+  HABITS,
   THROWS,
   type AuthoredOpponent,
   type CardSpec,
-  type Habit,
   type RunConfig,
 } from "../engine";
 import data from "./gauntlet.json";
-
-const HABITS: readonly Habit[] = ["highestDamageFirst"];
 
 const fail = (where: string, what: string): never => {
   throw new Error(`Run config: ${where}: ${what}`);
@@ -19,7 +17,7 @@ const isRecord = (x: unknown): x is Record<string, unknown> =>
 const list = (x: unknown, where: string): unknown[] =>
   Array.isArray(x) ? x : fail(where, "should be a list");
 
-const wholeAtLeast1 = (x: unknown, where: string, what: string): number =>
+const positiveWhole = (x: unknown, where: string, what: string): number =>
   typeof x === "number" && Number.isInteger(x) && x >= 1
     ? x
     : fail(
@@ -31,7 +29,7 @@ function cardSpec(x: unknown, where: string): CardSpec {
   if (!isRecord(x)) return fail(where, "should be a Card");
   const t = THROWS.find((th) => th === x.throw);
   if (!t) return fail(where, `unknown Throw ${JSON.stringify(x.throw)}`);
-  return { throw: t, damage: wholeAtLeast1(x.damage, where, "Damage") };
+  return { throw: t, damage: positiveWhole(x.damage, where, "Damage") };
 }
 
 const deck = (x: unknown, where: string) =>
@@ -51,7 +49,7 @@ function opponent(x: unknown, where: string): AuthoredOpponent {
     id: x.id,
     name: x.name,
     deck: deck(x.deck, `${where}.deck`),
-    hp: wholeAtLeast1(x.hp, where, "HP"),
+    hp: positiveWhole(x.hp, where, "HP"),
     habits,
   };
 }
@@ -75,7 +73,7 @@ export function parseRunConfig(x: unknown): RunConfig {
   return {
     starter: {
       deck: deck(x.starter.deck, "starter.deck"),
-      hp: wholeAtLeast1(x.starter.hp, "starter", "HP"),
+      hp: positiveWhole(x.starter.hp, "starter", "HP"),
     },
     lineup,
   };

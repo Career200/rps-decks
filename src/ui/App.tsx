@@ -613,9 +613,7 @@ export function App() {
           </strong>
           <span>
             Reached Opponent {runEnded.opponentIndex + 1}/{view.lineup.length}:{" "}
-            {runEnded.opponentName}. Beat{" "}
-            {runEnded.opponentIndex + (runEnded.result === "won" ? 1 : 0)} of{" "}
-            {view.lineup.length}.
+            {runEnded.opponentName}
           </span>
           <button
             type="button"
