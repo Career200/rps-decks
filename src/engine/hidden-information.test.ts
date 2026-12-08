@@ -6,6 +6,7 @@ import {
   ofType,
   fiveCards,
   playFirstCards,
+  drawPileIds,
 } from "./testing";
 import { SIDES } from "./types";
 
@@ -48,14 +49,7 @@ describe("the Draw pile", () => {
     const all = [...start.events, ...step.events];
 
     for (const side of SIDES) {
-      const view = privateView(step.state, side);
-      const seen = new Set([
-        ...view.hand.map((c) => c.id),
-        ...view.sides[side].spentPile.map((c) => c.id),
-      ]);
-      const faceDown = [0, 1, 2, 3, 4]
-        .map((i) => `${side}-${i}`)
-        .filter((id) => !seen.has(id));
+      const faceDown = drawPileIds(step.state, side);
       expect(faceDown).toHaveLength(1);
 
       for (const viewer of SIDES) {
@@ -81,14 +75,7 @@ describe("the Draw pile", () => {
     expect(ofType(fromCycle, "CycleStarted")).toHaveLength(2);
 
     for (const side of SIDES) {
-      const view = privateView(step.state, side);
-      const seen = new Set([
-        ...view.hand.map((c) => c.id),
-        ...view.sides[side].spentPile.map((c) => c.id),
-      ]);
-      const faceDown = [0, 1, 2, 3, 4]
-        .map((i) => `${side}-${i}`)
-        .filter((id) => !seen.has(id));
+      const faceDown = drawPileIds(step.state, side);
       expect(faceDown).toHaveLength(2);
 
       for (const viewer of SIDES) {

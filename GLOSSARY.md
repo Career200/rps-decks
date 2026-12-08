@@ -14,6 +14,10 @@ _Avoid_: Team, seat, player (for either participant)
 The Side the player faces in a Match. It plays by the same Match rules as the player, though its Deck and starting HP may differ.
 _Avoid_: Enemy, bot, CPU
 
+**Strategy**:
+How a Side decides what to do when it may act. It sees only what that Side may see: its own Hand and committed Card, and the public state and events.
+_Avoid_: AI (for the decision-maker itself), bot, brain
+
 **Match**:
 One fight between two Sides, each with its own Deck and starting HP: an HP race that ends after the first Round in which a Side is KO'd.
 _Avoid_: Fight, battle, game
