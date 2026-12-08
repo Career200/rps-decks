@@ -28,6 +28,8 @@ export const groupByThrow = (cards: readonly Card[]) =>
 export type Habit = "highestDamageFirst";
 
 export type AuthoredOpponent = {
+  /** Stable across releases: it will key the Opponent's strings (i18n). */
+  readonly id: string;
   readonly name: string;
   readonly deck: readonly CardSpec[];
   readonly hp: number;
@@ -71,6 +73,8 @@ export type GameEvent =
       /** Both whole Decks, in Deck order, as Throw and Damage only. */
       readonly decks: Readonly<Record<Side, readonly CardSpec[]>>;
       readonly startingHp: Readonly<Record<Side, number>>;
+      /** Both Sides' Habits, public like the Decks. The player has none. */
+      readonly habits: Readonly<Record<Side, readonly Habit[]>>;
     }
   | {
       readonly type: "CardsDrawn";

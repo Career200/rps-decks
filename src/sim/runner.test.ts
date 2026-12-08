@@ -23,7 +23,14 @@ describe("playRun", () => {
     expect(events[0]?.type).toBe("MatchStarted");
     expect(events.at(-1)?.type).toBe("RunEnded");
     expect(events.filter((e) => e.type === "RunEnded")).toHaveLength(1);
-    expect(events.filter((e) => e.type === "MatchEnded")).toHaveLength(1);
+    // One Match per Authored Opponent reached.
+    const runEnded = events.at(-1);
+    const reached =
+      runEnded?.type === "RunEnded" ? runEnded.opponentIndex + 1 : 0;
+    expect(events.filter((e) => e.type === "MatchStarted")).toHaveLength(
+      reached,
+    );
+    expect(events.filter((e) => e.type === "MatchEnded")).toHaveLength(reached);
   });
 
   it("hands each Strategy only its own PrivateView and the events filtered for it", () => {

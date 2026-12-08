@@ -239,6 +239,16 @@ type Reveal = Extract<GameEvent, { type: "RoundRevealed" }>;
 type MatchEnded = Extract<GameEvent, { type: "MatchEnded" }>;
 type RunEnded = Extract<GameEvent, { type: "RunEnded" }>;
 
+/** How many Authored Opponents come after this one. */
+function LineupLeft({ left }: { left: number }) {
+  return (
+    <span style={{ opacity: 0.7 }}>
+      {" · "}
+      {left === 0 ? "last Opponent" : `${left} more to go`}
+    </span>
+  );
+}
+
 const MATCH_RESULT: Record<
   MatchEnded["outcome"],
   (opponentName: string) => string
@@ -490,8 +500,6 @@ export function App() {
   );
   const run = useSyncExternalStore(controller.subscribe, controller.get);
   const [copied, setCopied] = useState(false);
-  // The end-of-Match screen shows until the player moves on to the Run's end.
-  const [matchEndSeen, setMatchEndSeen] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(false), 2000);
@@ -533,7 +541,6 @@ export function App() {
     const seed = randomSeed();
     showSeedInUrl(seed);
     controller.restart(seed);
-    setMatchEndSeen(false);
   }
 
   return (
@@ -554,6 +561,7 @@ export function App() {
         <span>
           Opponent {view.lineup.position + 1}/{view.lineup.length}:{" "}
           {view.lineup.opponentName}
+          <LineupLeft left={view.lineup.length - view.lineup.position - 1} />
         </span>
         <span style={row}>
           Seed {run.seed}
@@ -579,7 +587,7 @@ export function App() {
         ))}
       />
 
-      {matchEnded && !matchEndSeen ? (
+      {matchEnded && run.atMatchEnd ? (
         <section style={band} aria-label="End of Match">
           <strong role="status">
             {MATCH_RESULT[matchEnded.outcome](view.lineup.opponentName)}
@@ -593,7 +601,7 @@ export function App() {
           <button
             type="button"
             style={{ alignSelf: "flex-start" }}
-            onClick={() => setMatchEndSeen(true)}
+            onClick={controller.continueRun}
           >
             Continue
           </button>
@@ -605,7 +613,9 @@ export function App() {
           </strong>
           <span>
             Reached Opponent {runEnded.opponentIndex + 1}/{view.lineup.length}:{" "}
-            {runEnded.opponentName}
+            {runEnded.opponentName}. Beat{" "}
+            {runEnded.opponentIndex + (runEnded.result === "won" ? 1 : 0)} of{" "}
+            {view.lineup.length}.
           </span>
           <button
             type="button"

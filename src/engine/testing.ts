@@ -29,6 +29,7 @@ export function oneOpponentRun({
       starter: { deck: playerDeck, hp: playerHp },
       lineup: [
         {
+          id: "test-opponent",
           name: "Test Opponent",
           deck: opponentDeck,
           hp: opponentHp,
@@ -36,6 +37,37 @@ export function oneOpponentRun({
         },
       ],
       ...(roundCap === undefined ? {} : { roundCap }),
+    },
+    seed,
+  );
+}
+
+/**
+ * A two-Opponent Gauntlet: Rock-only First (1 HP), then Scissors-only Second
+ * (2 HP, highest-Damage first). 3-Card Decks, so Hands are whole Decks.
+ */
+export function twoOpponentRun({ playerHp = 10, seed = 1 } = {}) {
+  return createRun(
+    {
+      starter: {
+        deck: [card("rock"), card("paper"), card("scissors")],
+        hp: playerHp,
+      },
+      lineup: [
+        {
+          id: "first",
+          name: "First",
+          deck: [card("rock"), card("rock"), card("rock")],
+          hp: 1,
+        },
+        {
+          id: "second",
+          name: "Second",
+          deck: [card("scissors", 2), card("scissors"), card("scissors")],
+          hp: 2,
+          habits: ["highestDamageFirst"],
+        },
+      ],
     },
     seed,
   );

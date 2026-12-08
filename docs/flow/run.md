@@ -49,21 +49,27 @@ never seen by the other Side: Hand, committed Card before the reveal,
 The only Run mode so far.
 
 ```text
-create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
+create Run(config: Starter Deck + HP, Lineup of Authored Opponents
+                   (each: id, name, Deck, HP, Habits),
            Round cap: tied Rounds in a row (default 8); seed)
-  reject a Round cap that isn't a whole number of at least 1
+  reject an empty Lineup, and a Round cap that isn't a whole number of at least 1
   RNG = seed                             # seed + actions replay the Run exactly
-  Card ids: "<Side>-<index in its Deck>"
-  Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
-  emit MatchStarted {Opponent index, name, both Decks (as in the view),
-                    both starting HPs}   → public
-  start Match(player: Starter Deck + HP,
-              Opponent: its Deck + HP + Habits (none if not listed); Round cap)
+  next Match(Lineup position 0)
   phase = Round
 
+next Match(position)
+  Opponent = Lineup[position]
+  Card ids: "<Side>-<index in its Deck>" # unique within a Match; they repeat in the next
+  emit MatchStarted {Opponent index, name, both Decks (as in the view),
+                    both starting HPs, both Sides' Habits}   → public
+  start Match(player: Starter Deck + HP,  # fresh: full HP, shuffled Deck, empty piles
+              Opponent: its Deck + HP + Habits (none if not listed); Round cap)
+
 end of Match(winner, or Drawn Match)
-  player won: Run won; a loss or a Drawn Match: Run lost
-                                         # one Opponent so far: every Match end ends the Run
+  if the player won and an Authored Opponent is left in the Lineup
+    next Match(position + 1)             # phase stays Round
+    stop
+  player won (the last Opponent): Run won; a loss or a Drawn Match: Run lost
   phase = Run ended
   emit RunEnded {won or lost, Opponent index, name}   → public
 ```
