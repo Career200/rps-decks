@@ -111,8 +111,12 @@ A Run mode in which the player faces a fixed Lineup of Authored Opponents one at
 _Avoid_: Campaign, ladder, story
 
 **Authored Opponent**:
-An Opponent with a fixed Deck and its own starting HP, met at a fixed place in the Lineup.
+An Opponent with a fixed Deck, its own starting HP and any Habits, met at a fixed place in the Lineup.
 _Avoid_: Boss, enemy, level
+
+**Habit**:
+A public trait of an Authored Opponent that limits which Card it commits when it has a choice, such as always committing its highest-Damage Card. Within that limit it still chooses at random. It is shown with the Opponent's Deck, so the player can count on it.
+_Avoid_: Personality, behaviour, modifier, tell
 
 **Lineup**:
 The fixed, ordered list of Authored Opponents in a Gauntlet.
