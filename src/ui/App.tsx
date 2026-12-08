@@ -154,7 +154,7 @@ function deckLine(deck: readonly CardSpec[]) {
 
 /** A Habit as short text for the page. */
 const HABIT_TEXT: Record<Habit, string> = {
-  highestDamageFirst: "always plays its highest-Damage Card",
+  highestDamageFirst: "always plays a highest-Damage Card",
 };
 
 /**

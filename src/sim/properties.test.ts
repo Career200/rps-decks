@@ -44,6 +44,18 @@ const highestDamageFirst: RunConfig = {
   roundCap: 4,
 };
 
+/** "uneven Decks" with one 2-Damage Rock: Damage a Habit would act on. */
+const heavyRock: RunConfig = {
+  starter: { deck: [card("rock"), card("paper", 2)], hp: 6 },
+  lineup: [
+    {
+      name: "Test Opponent",
+      deck: [card("scissors"), card("rock", 2), card("paper"), card("rock")],
+      hp: 6,
+    },
+  ],
+};
+
 const CONFIGS: Record<string, RunConfig> = {
   gauntlet: GAUNTLET,
   "long Match": longMatch,
@@ -166,24 +178,7 @@ describe("an Opponent with no Habits", () => {
    */
   const BEFORE_HABITS: [RunConfig, string][] = [
     [longMatch, "1c4cff45"],
-    [
-      {
-        starter: { deck: [card("rock"), card("paper", 2)], hp: 6 },
-        lineup: [
-          {
-            name: "Test Opponent",
-            deck: [
-              card("scissors"),
-              card("rock", 2),
-              card("paper"),
-              card("rock"),
-            ],
-            hp: 6,
-          },
-        ],
-      },
-      "3f1d638b",
-    ],
+    [heavyRock, "3f1d638b"],
   ];
 
   it.each(BEFORE_HABITS)(

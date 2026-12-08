@@ -19,7 +19,11 @@ import {
 export type MatchSideSetup = {
   deck: readonly Card[];
   hp: number;
-  habits?: readonly Habit[];
+  /**
+   * Per-Side Match config, like starting HP: the Run mode sets them (the
+   * Gauntlet, from an Authored Opponent) and the Match enforces them.
+   */
+  habits: readonly Habit[];
 };
 
 export type MatchSideState = {
@@ -70,7 +74,7 @@ export function startMatch(
 ): MatchState {
   const sides = {} as Record<Side, MatchSideState>;
   for (const side of SIDES) {
-    const { deck, hp, habits = [] } = setup[side];
+    const { deck, hp, habits } = setup[side];
     const [drawPile, rng] = shuffle(ctx.rng, deck);
     ctx.rng = rng;
     sides[side] = {
@@ -143,7 +147,7 @@ function refill(ctx: StepContext, match: MatchState, side: Side) {
  * The Cards in `side`'s Hand it may commit, in Hand order: the whole Hand,
  * narrowed by each of its Habits. Says nothing about whose turn it is.
  */
-export function commitableCards(match: MatchState, side: Side): Card[] {
+export function committableCards(match: MatchState, side: Side): Card[] {
   const s = match.sides[side];
   let cards = s.hand;
   for (const habit of s.habits) cards = HABITS[habit](cards);

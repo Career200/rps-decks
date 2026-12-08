@@ -6,7 +6,7 @@
 import { freeze, produce, type Draft } from "immer";
 import {
   commit,
-  commitableCards,
+  committableCards,
   startMatch,
   type MatchState,
   type StepContext,
@@ -83,7 +83,7 @@ export function createRun(config: RunConfig, seed: number): StepResult {
   const match = startMatch(
     ctx,
     {
-      player: { deck: decks.player, hp: config.starter.hp },
+      player: { deck: decks.player, hp: config.starter.hp, habits: [] },
       opponent: {
         deck: decks.opponent,
         hp: opponent.hp,
@@ -125,7 +125,7 @@ export function pendingSides(state: GameState): Side[] {
 /** Every action `side` may take now; empty when it is not pending. */
 export function legalActions(state: GameState, side: Side): Action[] {
   if (!pendingSides(state).includes(side)) return [];
-  return commitableCards(state.match, side).map((c) => ({
+  return committableCards(state.match, side).map((c) => ({
     type: "commit",
     side,
     cardId: c.id,
