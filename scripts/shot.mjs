@@ -10,9 +10,13 @@
 // When a Match ends in Round N, r<N>-match-end.png is saved, then Continue is
 // clicked, so the Run plays on into the next Match. Round numbers count on
 // across Matches.
-// Chrome comes from $CHROME, or `google-chrome` on the PATH.
+// Chrome comes from $CHROME, else `google-chrome` on the PATH, else the
+// Playwright Chromium that cloud sessions ship in /opt/pw-browsers (run with
+// --no-sandbox, since those sessions run as root).
 import { spawn } from "node:child_process";
 import {
+  existsSync,
+  globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -43,10 +47,12 @@ const server = await createServer({ server: { port: 0 }, logLevel: "error" });
 await server.listen();
 const url = `${server.resolvedUrls.local[0]}?seed=${opts.seed}`;
 
+const browser = findChrome();
 const profile = mkdtempSync(join(tmpdir(), "rpsdeck-shot-"));
 const chrome = spawn(
-  process.env.CHROME ?? "google-chrome",
+  browser.path,
   [
+    ...browser.args,
     "--headless=new",
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
@@ -125,6 +131,18 @@ try {
   await Promise.all([exited, server.close()]);
   // Chrome's helper processes can still be writing to the profile briefly.
   rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
+}
+
+/** $CHROME, else `google-chrome` on the PATH, else the cloud's Chromium. */
+function findChrome() {
+  if (process.env.CHROME) return { path: process.env.CHROME, args: [] };
+  const onPath = (process.env.PATH ?? "")
+    .split(":")
+    .some((dir) => existsSync(join(dir, "google-chrome")));
+  if (onPath) return { path: "google-chrome", args: [] };
+  const [cloud] = globSync("/opt/pw-browsers/chromium-*/chrome-linux*/chrome");
+  if (cloud) return { path: cloud, args: ["--no-sandbox"] };
+  return { path: "google-chrome", args: [] };
 }
 
 /** Chrome writes the port it picked to DevToolsActivePort in its profile. */
