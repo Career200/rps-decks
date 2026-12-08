@@ -199,12 +199,10 @@ function fnv1a(text: string): string {
 
 describe("an Opponent with no Habits", () => {
   /**
-   * Fingerprints of every event log over SEEDS, recorded on main before
-   * Habits existed (0d9bd7c). The second config has Cards of different
-   * Damage, which a Habit would play differently. When an event gains a
-   * field, leave the field out before hashing (as with MatchStarted's Habits
-   * below) rather than recording a new fingerprint: a new hash would prove
-   * nothing about play being unchanged.
+   * Fingerprints of every event log over SEEDS, taken at 0d9bd7c, which had
+   * no Habits. The second config has Cards of different Damage, which a
+   * Habit would play differently. Event fields that 0d9bd7c didn't have are
+   * left out before hashing; a re-recorded fingerprint would prove nothing.
    */
   const BEFORE_HABITS: [RunConfig, string][] = [
     [longMatch, "1c4cff45"],
@@ -214,8 +212,7 @@ describe("an Opponent with no Habits", () => {
   it.each(BEFORE_HABITS)(
     "plays exactly as before Habits: same seed, same actions, same events (%#)",
     (config, fingerprint) => {
-      // MatchStarted has announced Habits since #22; leave them out, so
-      // the log reads as it did before.
+      // Fields 0d9bd7c didn't have: MatchStarted's Habits.
       const logs = SEEDS.map((seed) =>
         JSON.stringify(
           playRun(config, seed, strategies(seed)).events.map((e) => {
