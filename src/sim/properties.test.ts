@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { randomStrategy } from "../ai/random";
 import { GAUNTLET } from "../content/gauntlet";
-import {
-  eventsFor,
-  privateView,
-  SIDES,
-  type Card,
-  type GameState,
-  type RunConfig,
-  type Side,
-} from "../engine";
-import { card, fiveCards } from "../engine/testing";
+import { eventsFor, privateView, SIDES, type RunConfig } from "../engine";
+import { card, drawPileIds, fiveCards } from "../engine/testing";
 import { playRun } from "./runner";
 
 /**
@@ -40,27 +32,16 @@ const CONFIGS: Record<string, RunConfig> = {
   },
 };
 
+/** Fresh Strategies for a Run, seeded apart from each other per Run seed. */
 const strategies = (seed: number) => ({
   player: randomStrategy(seed * 2 + 1),
   opponent: randomStrategy(seed * 2 + 2),
 });
 
-/** Ids of `side`'s Cards in its Draw pile: in its Deck but nowhere visible. */
-function drawPileIds(state: GameState, side: Side): string[] {
-  const view = privateView(state, side);
-  const seen = new Set<string>(
-    [...view.hand, ...view.sides[side].spentPile, view.committedCard]
-      .filter((c): c is Card => c !== null)
-      .map((c) => c.id),
-  );
-  return view.sides[side].deck
-    .map((_, i) => `${side}-${i}`)
-    .filter((id) => !seen.has(id));
-}
-
 describe.each(Object.entries(CONFIGS))("over many seeds, %s", (_, config) => {
   it("never shows a Side the other Side's Hand, uncommitted Card or Draw pile order", () => {
     let steps = 0;
+    let checked = 0;
     for (const seed of SEEDS) {
       playRun(config, seed, strategies(seed), {
         onStep({ state, events }) {
@@ -89,12 +70,14 @@ describe.each(Object.entries(CONFIGS))("over many seeds, %s", (_, config) => {
                 eventsFor(fromCycle, viewer),
               ]);
               for (const id of secret) expect(text).not.toContain(`"${id}"`);
+              checked += secret.length;
             }
           }
         },
       });
     }
     expect(steps).toBeGreaterThan(SEEDS.length);
+    expect(checked).toBeGreaterThan(steps);
   });
 
   it("gives an identical event log for the same seed and Strategies", () => {
@@ -110,6 +93,7 @@ describe("seeds", () => {
   it("give different Runs, so the determinism property is not vacuous", () => {
     const logs = new Set(
       SEEDS.slice(0, 20).map((seed) =>
+        // The same Strategies every time, so only the Run seed differs.
         JSON.stringify(playRun(GAUNTLET, seed, strategies(0)).events),
       ),
     );

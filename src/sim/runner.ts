@@ -3,6 +3,7 @@ import {
   applyAction,
   createRun,
   eventsFor,
+  legalActions,
   pendingSides,
   privateView,
   publicView,
@@ -39,6 +40,13 @@ export function playRun(
       privateView(state, side),
       eventsFor(events, side),
     );
+    const legal = legalActions(state, side).some(
+      (a) => a.type === action.type && a.cardId === action.cardId,
+    );
+    if (action.side !== side || !legal)
+      throw new Error(
+        `playRun: ${side}'s Strategy chose ${action.side} ${action.type} ${action.cardId}, which ${side} may not do`,
+      );
     const step = applyAction(state, action);
     onStep?.(step);
     state = step.state;

@@ -58,4 +58,18 @@ describe("playRun", () => {
       }
     }
   });
+
+  it("rejects a Strategy that acts for the other Side", () => {
+    const impostor: Strategy = {
+      commit: (view) => ({
+        type: "commit",
+        side: view.side === "player" ? "opponent" : "player",
+        cardId: "opponent-0",
+      }),
+    };
+
+    expect(() =>
+      playRun(GAUNTLET, 1, { player: impostor, opponent: randomStrategy(2) }),
+    ).toThrow(/player's Strategy chose opponent commit opponent-0/);
+  });
 });

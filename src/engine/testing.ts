@@ -1,5 +1,5 @@
 import { applyAction, createRun, privateView, type GameState } from "./run";
-import type { CardSpec, GameEvent, Side, Throw } from "./types";
+import type { Card, CardSpec, GameEvent, Side, Throw } from "./types";
 
 export const card = (t: Throw, damage = 1): CardSpec => ({ throw: t, damage });
 
@@ -83,4 +83,21 @@ export function playFirstCards(state: GameState) {
     cardId: pick(a.state, "opponent"),
   });
   return { state: b.state, events: [...a.events, ...b.events] };
+}
+
+/**
+ * Ids of `side`'s Cards in its Draw pile, worked out from its own view: in
+ * its Deck, but not in its Hand, Spent pile or committed. Relies on Card ids
+ * being "<Side>-<index in its Deck>".
+ */
+export function drawPileIds(state: GameState, side: Side): string[] {
+  const view = privateView(state, side);
+  const seen = new Set<string>(
+    [...view.hand, ...view.sides[side].spentPile, view.committedCard]
+      .filter((c): c is Card => c !== null)
+      .map((c) => c.id),
+  );
+  return view.sides[side].deck
+    .map((_, i) => `${side}-${i}`)
+    .filter((id) => !seen.has(id));
 }
