@@ -21,10 +21,18 @@ export const groupByThrow = (cards: readonly Card[]) =>
     ]),
   ) as Record<Throw, Card[]>;
 
+/**
+ * A public trait of an Authored Opponent that limits which Card it may
+ * commit. `highestDamageFirst`: only its highest-Damage Cards in Hand.
+ */
+export type Habit = "highestDamageFirst";
+
 export type AuthoredOpponent = {
   readonly name: string;
   readonly deck: readonly CardSpec[];
   readonly hp: number;
+  /** None by default: the Opponent may commit any Card in its Hand. */
+  readonly habits?: readonly Habit[];
 };
 
 /** A Gauntlet Run: the Starter Deck against a Lineup of Authored Opponents. */
@@ -126,6 +134,8 @@ export type SidePublicView = {
   readonly deck: readonly CardSpec[];
   readonly hp: number;
   readonly startingHp: number;
+  /** Public, like the Deck. The player has none. */
+  readonly habits: readonly Habit[];
   readonly handCount: number;
   /** How many Cards are left to draw. Never their order. */
   readonly drawPileCount: number;

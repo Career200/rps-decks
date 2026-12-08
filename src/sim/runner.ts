@@ -36,14 +36,16 @@ export function playRun(
     const [side] = pendingSides(state);
     if (!side)
       throw new Error("playRun: the Run has not ended but nobody may act");
+    const legal = legalActions(state, side);
     const action = strategies[side].commit(
       privateView(state, side),
       eventsFor(events, side),
+      legal,
     );
-    const legal = legalActions(state, side).some(
+    const isLegal = legal.some(
       (a) => a.type === action.type && a.cardId === action.cardId,
     );
-    if (action.side !== side || !legal)
+    if (action.side !== side || !isLegal)
       throw new Error(
         `playRun: ${side}'s Strategy chose ${action.side} ${action.type} ${action.cardId}, which ${side} may not do`,
       );

@@ -9,19 +9,26 @@ import {
   SIDES,
   type Card,
   type GameEvent,
+  type Habit,
   type MatchOutcome,
   type RoundOutcome,
   type Side,
   type Throw,
 } from "./types";
 
-export type MatchSideSetup = { deck: readonly Card[]; hp: number };
+export type MatchSideSetup = {
+  deck: readonly Card[];
+  hp: number;
+  habits?: readonly Habit[];
+};
 
 export type MatchSideState = {
   /** The whole Deck, in Deck order. Public: both Decks are open. */
   deck: Card[];
   hp: number;
   startingHp: number;
+  /** Public: they limit which Cards this Side may commit. */
+  habits: Habit[];
   drawPile: Card[];
   hand: Card[];
   /** Played Cards, in play order. */
@@ -63,13 +70,14 @@ export function startMatch(
 ): MatchState {
   const sides = {} as Record<Side, MatchSideState>;
   for (const side of SIDES) {
-    const { deck, hp } = setup[side];
+    const { deck, hp, habits = [] } = setup[side];
     const [drawPile, rng] = shuffle(ctx.rng, deck);
     ctx.rng = rng;
     sides[side] = {
       deck: deck.map(snap),
       hp,
       startingHp: hp,
+      habits: [...habits],
       drawPile,
       hand: [],
       spentPile: [],
@@ -130,6 +138,24 @@ function refill(ctx: StepContext, match: MatchState, side: Side) {
   const missing = HAND_SIZE - match.sides[side].hand.length;
   if (missing > 0) draw(ctx, match, side, missing);
 }
+
+/**
+ * The Cards in `side`'s Hand it may commit, in Hand order: the whole Hand,
+ * narrowed by each of its Habits. Says nothing about whose turn it is.
+ */
+export function commitableCards(match: MatchState, side: Side): Card[] {
+  const s = match.sides[side];
+  let cards = s.hand;
+  for (const habit of s.habits) cards = HABITS[habit](cards);
+  return cards;
+}
+
+const HABITS: Record<Habit, (hand: Card[]) => Card[]> = {
+  highestDamageFirst(hand) {
+    const top = Math.max(...hand.map((c) => c.damage));
+    return hand.filter((c) => c.damage === top);
+  },
+};
 
 /** Moves a Card from `side`'s Hand into its commit. Throws if it isn't there. */
 export function commit(

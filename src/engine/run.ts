@@ -4,7 +4,13 @@
  * The Run mode here is the Gauntlet; the Match itself is played by ./match.
  */
 import { freeze, produce, type Draft } from "immer";
-import { commit, startMatch, type MatchState, type StepContext } from "./match";
+import {
+  commit,
+  commitableCards,
+  startMatch,
+  type MatchState,
+  type StepContext,
+} from "./match";
 import { seedRng, type Rng } from "./rng";
 import {
   groupByThrow,
@@ -78,7 +84,11 @@ export function createRun(config: RunConfig, seed: number): StepResult {
     ctx,
     {
       player: { deck: decks.player, hp: config.starter.hp },
-      opponent: { deck: decks.opponent, hp: opponent.hp },
+      opponent: {
+        deck: decks.opponent,
+        hp: opponent.hp,
+        habits: opponent.habits ?? [],
+      },
     },
     roundCap,
   );
@@ -115,7 +125,7 @@ export function pendingSides(state: GameState): Side[] {
 /** Every action `side` may take now; empty when it is not pending. */
 export function legalActions(state: GameState, side: Side): Action[] {
   if (!pendingSides(state).includes(side)) return [];
-  return state.match.sides[side].hand.map((c) => ({
+  return commitableCards(state.match, side).map((c) => ({
     type: "commit",
     side,
     cardId: c.id,
@@ -183,6 +193,7 @@ export function publicView(state: GameState): PublicView {
       deck: s.deck.map(specOf),
       hp: s.hp,
       startingHp: s.startingHp,
+      habits: [...s.habits],
       handCount: s.hand.length,
       drawPileCount: s.drawPile.length,
       spentPile: s.spentPile.map((c) => ({ ...c })),

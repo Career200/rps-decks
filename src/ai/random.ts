@@ -1,18 +1,18 @@
 import { int, seedRng } from "../engine";
 import type { Strategy } from "./strategy";
 
-/** Commits a uniformly random Card from the Hand, from its own seeded RNG. */
+/** Commits one of its legal actions, uniformly at random, from its own seeded RNG. */
 export function randomStrategy(seed: number): Strategy {
   let rng = seedRng(seed);
   return {
-    commit(view) {
-      if (view.hand.length === 0)
-        throw new Error("randomStrategy: no Card in the Hand to commit");
-      const [i, next] = int(rng, view.hand.length);
+    commit(_view, _events, legal) {
+      if (legal.length === 0)
+        throw new Error("randomStrategy: no Card it may commit");
+      const [i, next] = int(rng, legal.length);
       rng = next;
-      const card = view.hand[i];
-      if (!card) throw new Error("randomStrategy: index out of range");
-      return { type: "commit", side: view.side, cardId: card.id };
+      const action = legal[i];
+      if (!action) throw new Error("randomStrategy: index out of range");
+      return action;
     },
   };
 }

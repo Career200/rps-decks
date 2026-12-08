@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { randomStrategy } from "../ai/random";
 import { GAUNTLET } from "../content/gauntlet";
-import { eventsFor, privateView, SIDES, type RunConfig } from "../engine";
+import {
+  eventsFor,
+  privateView,
+  SIDES,
+  type Card,
+  type RunConfig,
+} from "../engine";
 import { card, drawPileIds, fiveCards } from "../engine/testing";
 import { playRun } from "./runner";
 
@@ -13,13 +19,34 @@ import { playRun } from "./runner";
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 
 /** Configs with Cycles and tied Rounds, so the properties see both. */
+const longMatch: RunConfig = {
+  starter: { deck: fiveCards.playerDeck, hp: 30 },
+  lineup: [{ name: "Test Opponent", deck: fiveCards.opponentDeck, hp: 30 }],
+  roundCap: 4,
+};
+
+const highestDamageFirst: RunConfig = {
+  starter: { deck: fiveCards.playerDeck, hp: 12 },
+  lineup: [
+    {
+      name: "Test Opponent",
+      deck: [
+        card("rock", 2),
+        card("rock"),
+        card("paper", 2),
+        card("scissors"),
+        card("paper"),
+      ],
+      hp: 12,
+      habits: ["highestDamageFirst"],
+    },
+  ],
+  roundCap: 4,
+};
+
 const CONFIGS: Record<string, RunConfig> = {
   gauntlet: GAUNTLET,
-  "long Match": {
-    starter: { deck: fiveCards.playerDeck, hp: 30 },
-    lineup: [{ name: "Test Opponent", deck: fiveCards.opponentDeck, hp: 30 }],
-    roundCap: 4,
-  },
+  "long Match": longMatch,
   "uneven Decks": {
     starter: { deck: [card("rock"), card("paper", 2)], hp: 6 },
     lineup: [
@@ -30,6 +57,7 @@ const CONFIGS: Record<string, RunConfig> = {
       },
     ],
   },
+  "highest-Damage first": highestDamageFirst,
 };
 
 /** Fresh Strategies for a Run, seeded apart from each other per Run seed. */
@@ -87,6 +115,86 @@ describe.each(Object.entries(CONFIGS))("over many seeds, %s", (_, config) => {
       expect(b.events).toEqual(a.events);
     }
   });
+});
+
+describe("highest-Damage first, over many seeds", () => {
+  it("always commits a highest-Damage Card from the Hand, at random among ties", () => {
+    let reveals = 0;
+    /** What the Opponent committed when its Hand held both 2-Damage Cards. */
+    const fromTie = new Set<string>();
+    for (const seed of SEEDS) {
+      let hand: readonly Card[] = [];
+      let handAtCommit: readonly Card[] = [];
+      playRun(highestDamageFirst, seed, strategies(seed), {
+        onStep({ state, events }) {
+          for (const e of events) {
+            if (e.type === "CardCommitted" && e.side === "opponent")
+              handAtCommit = hand;
+            if (e.type !== "RoundRevealed") continue;
+            reveals++;
+            const committed = e.cards.opponent;
+            expect(handAtCommit.map((c) => c.id)).toContain(committed.id);
+            const top = Math.max(...handAtCommit.map((c) => c.damage));
+            expect(committed.damage).toBe(top);
+            if (handAtCommit.filter((c) => c.damage === 2).length === 2)
+              fromTie.add(committed.throw);
+          }
+          hand = privateView(state, "opponent").hand;
+        },
+      });
+    }
+    expect(reveals).toBeGreaterThan(SEEDS.length);
+    expect([...fromTie].sort()).toEqual(["paper", "rock"]);
+  });
+});
+
+/** FNV-1a, 32-bit, as 8 hex digits: a fingerprint, not a secure hash. */
+function fnv1a(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+describe("an Opponent with no Habits", () => {
+  /**
+   * Fingerprints of every event log over SEEDS, recorded on main before
+   * Habits existed (0d9bd7c). The second config has Cards of different
+   * Damage, which a Habit would play differently.
+   */
+  const BEFORE_HABITS: [RunConfig, string][] = [
+    [longMatch, "1c4cff45"],
+    [
+      {
+        starter: { deck: [card("rock"), card("paper", 2)], hp: 6 },
+        lineup: [
+          {
+            name: "Test Opponent",
+            deck: [
+              card("scissors"),
+              card("rock", 2),
+              card("paper"),
+              card("rock"),
+            ],
+            hp: 6,
+          },
+        ],
+      },
+      "3f1d638b",
+    ],
+  ];
+
+  it.each(BEFORE_HABITS)(
+    "plays exactly as before Habits: same seed, same actions, same events (%#)",
+    (config, fingerprint) => {
+      const logs = SEEDS.map((seed) =>
+        JSON.stringify(playRun(config, seed, strategies(seed)).events),
+      );
+      expect(fnv1a(logs.join("\n"))).toBe(fingerprint);
+    },
+  );
 });
 
 describe("seeds", () => {

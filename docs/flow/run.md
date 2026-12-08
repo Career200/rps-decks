@@ -14,7 +14,8 @@ pending Sides
 
 legal actions(Side)
   if Side is not pending: none
-  else: commit any one Card in its Hand
+  else: commit any one Card it may commit       → match.md
+                                         # a Strategy is handed these and picks one
 
 apply action(action)
   if action is not in legal actions(action's Side): throw IllegalActionError
@@ -29,7 +30,8 @@ apply action(action)
 public view
   each Side: Deck (Throw and Damage of every Card, in Deck order:
                    no ids, nothing about the shuffle),
-             HP, starting HP, Hand count, Draw pile count,
+             HP, starting HP, Habits (the player has none),
+             Hand count, Draw pile count,
              Spent pile (play order, and grouped by Throw),
              committed yes/no
   phase: Round or Run ended
@@ -55,7 +57,8 @@ create Run(config: Starter Deck + HP, Lineup of Authored Opponents,
   Opponent = Lineup[0]                   # only the first so far: the rest of the Lineup is #22
   emit MatchStarted {Opponent index, name, both Decks (as in the view),
                     both starting HPs}   → public
-  start Match(player: Starter Deck + HP, Opponent: its Deck + HP; Round cap)
+  start Match(player: Starter Deck + HP,
+              Opponent: its Deck + HP + Habits (none if not listed); Round cap)
   phase = Round
 
 end of Match(winner, or Drawn Match)

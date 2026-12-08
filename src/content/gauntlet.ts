@@ -9,8 +9,14 @@ export const GAUNTLET: RunConfig = {
   lineup: [
     {
       name: "Pebble Kid",
-      deck: deck("rock", "rock", "rock", "paper", "scissors"),
+      // Temporary, to show the Habit in play: #22 replaces this content.
+      deck: [
+        ...deck("rock", "rock", "rock"),
+        { throw: "paper", damage: 2 },
+        ...deck("scissors"),
+      ],
       hp: 8,
+      habits: ["highestDamageFirst"],
     },
   ],
 };

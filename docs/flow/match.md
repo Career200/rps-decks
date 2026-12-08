@@ -7,9 +7,9 @@ Terms are from `GLOSSARY.md`. `→ public` events go to both Sides; `→ Side` e
 ## Start
 
 ```text
-start Match(each Side: Deck, starting HP; Round cap)
+start Match(each Side: Deck, starting HP, Habits; Round cap)
   for each Side
-    HP = starting HP
+    HP = starting HP; Habits as given (public)
     Draw pile = shuffle(Deck)
     Hand, Spent pile = empty; no commit
   for each Side (player first): draw(Side, 3)
@@ -19,6 +19,11 @@ start Match(each Side: Deck, starting HP; Round cap)
 ## Round
 
 ```text
+Cards Side may commit
+  Hand, narrowed by each of its Habits in turn
+    highest-Damage first: only the Cards of the highest Damage in Hand
+                                         # ties stay: the Strategy picks among them
+
 commit(Side, Card)                       # Run API checks it is legal first
   move Card: Hand → Side's commit
   emit CardCommitted {Side}              → public, never the Card

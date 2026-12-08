@@ -15,7 +15,7 @@ The Side the player faces in a Match. It plays by the same Match rules as the pl
 _Avoid_: Enemy, bot, CPU
 
 **Strategy**:
-How a Side decides what to do when it may act. It sees only what that Side may see: its own Hand and committed Card, and the public state and events.
+How a Side decides what to do when it may act. It sees only what that Side may see: its own Hand and committed Card, the public state and events, and which Cards it may commit (its Hand, narrowed by any Habits).
 _Avoid_: AI (for the decision-maker itself), bot, brain
 
 **Match**:
