@@ -7,6 +7,9 @@
 //
 // Saves start.png, then r<N>.png after each listed Round. When a countdown is
 // running after Round N, r<N>-countdown.png is saved before it is skipped.
+// When a Match ends in Round N, r<N>-match-end.png is saved, then Continue is
+// clicked, so the Run plays on into the next Match. Round numbers count on
+// across Matches.
 // Chrome comes from $CHROME, or `google-chrome` on the PATH.
 import { spawn } from "node:child_process";
 import {
@@ -101,6 +104,18 @@ try {
       await wait(250);
     }
     if (shotAt.has(round)) await shoot(`r${round}`);
+    const matchEnded = await evaluate(
+      `!!document.querySelector('[aria-label="End of Match"]')`,
+    );
+    if (matchEnded) {
+      await shoot(`r${round}-match-end`);
+      await evaluate(`(() => {
+        const end = document.querySelector('[aria-label="End of Match"]');
+        [...end.querySelectorAll("button")].at(-1).click();
+      })()`);
+      await wait(250);
+      await shoot(`r${round}-after-match-end`);
+    }
   }
 } finally {
   const exited = new Promise((r) => chrome.once("exit", r));
